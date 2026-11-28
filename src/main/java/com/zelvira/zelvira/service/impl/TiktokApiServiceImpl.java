@@ -744,15 +744,11 @@ public class TiktokApiServiceImpl implements MarketplaceService {
             long timestamp = Instant.now().getEpochSecond();
             Map<String, String> queryParams = new LinkedHashMap<>();
             queryParams.put("app_key", appKey);
-            if (shopCipher != null && !shopCipher.isBlank()) {
-                queryParams.put("shop_cipher", shopCipher);
-            }
             queryParams.put("timestamp", String.valueOf(timestamp));
 
             String sign = generateSignature(path, queryParams, "");
-            String cipherParam = (shopCipher != null && !shopCipher.isBlank()) ? "&shop_cipher=" + shopCipher : "";
-            String url = String.format("%s%s?app_key=%s%s&timestamp=%d&sign=%s",
-                    apiBaseUrl, path, appKey, cipherParam, timestamp, sign);
+            String url = String.format("%s%s?app_key=%s&timestamp=%d&sign=%s",
+                    apiBaseUrl, path, appKey, timestamp, sign);
 
             String actualUseCase = (useCase != null && !useCase.isBlank()) ? useCase : "MAIN_IMAGE";
             String boundary = "----WebKitFormBoundary" + Long.toHexString(System.currentTimeMillis());
