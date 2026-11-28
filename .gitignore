@@ -7,8 +7,8 @@ target/
 replay_*.log
 
 # Secrets and environment files
-.env
-.env.*
+# .env
+# .env.*
 !.env.example
 src/main/resources/firebase-service-account.json
 src/main/resources/client_secret*.json
