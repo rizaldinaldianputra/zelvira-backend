@@ -312,7 +312,7 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                     : "https://api.zelvira.co.id/api/v1/social/callback/facebook";
             String encodedRedirect = URLEncoder.encode(cleanRedirect, StandardCharsets.UTF_8);
             return String.format(
-                    "https://www.facebook.com/v21.0/dialog/oauth?client_id=%s&redirect_uri=%s&response_type=code&scope=pages_show_list,pages_read_engagement,public_profile,email&auth_type=rerequest",
+                    "https://www.facebook.com/v21.0/dialog/oauth?client_id=%s&redirect_uri=%s&response_type=code&scope=pages_show_list,pages_read_engagement,public_profile&auth_type=rerequest",
                     instagramAppId.trim(), encodedRedirect);
         } else if ("THREADS".equals(p)) {
             String cleanRedirect = (threadsRedirectUri != null && !threadsRedirectUri.isBlank())
