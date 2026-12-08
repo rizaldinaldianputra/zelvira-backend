@@ -2117,7 +2117,10 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                             + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
                     .collect(Collectors.joining("&"));
 
-            String containerUrl = String.format("https://graph.facebook.com/v21.0/%s/media", igUserId);
+            String graphHost = accessToken != null && accessToken.startsWith("IG")
+                    ? "https://graph.instagram.com"
+                    : "https://graph.facebook.com";
+            String containerUrl = String.format("%s/v21.0/%s/media", graphHost, igUserId);
             HttpRequest containerReq = HttpRequest.newBuilder()
                     .uri(URI.create(containerUrl))
                     .header("Content-Type", "application/x-www-form-urlencoded")
