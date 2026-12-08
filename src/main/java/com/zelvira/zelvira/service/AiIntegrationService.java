@@ -389,9 +389,9 @@ public class AiIntegrationService {
                     .replace("http://zelvira-minio:9000", base)
                     .replace("http://zelixa-minio:9000", base)
                     .replace("http://minio:9000", base)
-                    .replace("https://minio.zelvira.my.id", base)
                     .replace("https://minio.zelvira.co.id", base)
-                    .replace("https://storage.zelvira.my.id", base)
+                    .replace("https://minio.zelvira.co.id", base)
+                    .replace("https://storage.zelvira.co.id", base)
                     .replace("https://storage.zelvira.co.id", base);
         }
         return base + (rawUrl.startsWith("/") ? rawUrl : "/" + rawUrl);
