@@ -50,6 +50,9 @@ public class Organization {
     private String tiktokUrl;
 
     @Column(length = 500)
+    private String linkedinUrl;
+
+    @Column(length = 500)
     private String playstoreUrl;
 
     @Column(length = 500)

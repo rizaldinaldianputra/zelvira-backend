@@ -19,6 +19,7 @@ public class OrganizationRequest {
     private String twitterUrl;
     private String youtubeUrl;
     private String tiktokUrl;
+    private String linkedinUrl;
     private String playstoreUrl;
     private String appstoreUrl;
     private Double latitude;

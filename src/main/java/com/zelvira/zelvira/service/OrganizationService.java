@@ -38,6 +38,7 @@ public class OrganizationService {
         organization.setTwitterUrl(request.getTwitterUrl());
         organization.setYoutubeUrl(request.getYoutubeUrl());
         organization.setTiktokUrl(request.getTiktokUrl());
+        organization.setLinkedinUrl(request.getLinkedinUrl());
         organization.setPlaystoreUrl(request.getPlaystoreUrl());
         organization.setAppstoreUrl(request.getAppstoreUrl());
         organization.setLatitude(request.getLatitude());
