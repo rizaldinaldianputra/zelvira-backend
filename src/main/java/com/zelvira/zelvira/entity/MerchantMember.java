@@ -43,6 +43,9 @@ public class MerchantMember {
     @Column(nullable = false, length = 30)
     private Role role;
 
+    @Column(name = "menu_keys", length = 1000)
+    private String menuKeys;
+
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;

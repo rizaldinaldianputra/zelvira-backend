@@ -83,7 +83,7 @@ public class MerchantController {
             @AuthenticationPrincipal User user,
             @RequestBody AddMemberRequest request) {
         return ResponseEntity.ok(ApiResponse.success(
-                merchantService.addMember(id, user.getId(), request.getUserId(), request.getRole())));
+                merchantService.addMember(id, user.getId(), request.getUserId(), request.getRole(), request.getMenuKeys())));
     }
 
     @DeleteMapping("/{id}/members/{targetUserId}")
@@ -190,6 +190,7 @@ public class MerchantController {
     public static class AddMemberRequest {
         private Long userId;
         private MerchantMember.Role role;
+        private String menuKeys;
     }
 
     @Data

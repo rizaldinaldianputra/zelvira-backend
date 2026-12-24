@@ -117,7 +117,7 @@ public class MerchantService {
     }
 
     @Transactional
-    public MerchantMember addMember(Long merchantId, Long actorUserId, Long targetUserId, MerchantMember.Role role) {
+    public MerchantMember addMember(Long merchantId, Long actorUserId, Long targetUserId, MerchantMember.Role role, String menuKeys) {
         MerchantMember actor = requireMember(merchantId, actorUserId);
         if (actor.getRole() != MerchantMember.Role.OWNER && actor.getRole() != MerchantMember.Role.MANAGER) {
             throw new SecurityException("Only OWNER or MANAGER can add members");
@@ -132,6 +132,7 @@ public class MerchantService {
                 .merchantId(merchantId)
                 .userId(targetUserId)
                 .role(role)
+                .menuKeys(menuKeys)
                 .isActive(true)
                 .invitedBy(actorUserId)
                 .build());
