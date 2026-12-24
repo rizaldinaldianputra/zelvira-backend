@@ -33,6 +33,9 @@ public class Product {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @Column(nullable = false, length = 255)
     private String name;
 

@@ -28,6 +28,9 @@ public class StockTransaction {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @ManyToOne
     @JoinColumn(name = "variant_id", nullable = false)
     private ProductVariant variant;

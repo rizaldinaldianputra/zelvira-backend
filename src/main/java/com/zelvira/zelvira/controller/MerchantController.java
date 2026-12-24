@@ -1,0 +1,189 @@
+package com.zelvira.zelvira.controller;
+
+import com.zelvira.zelvira.dto.ApiResponse;
+import com.zelvira.zelvira.entity.*;
+import com.zelvira.zelvira.service.MerchantService;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/merchants")
+@RequiredArgsConstructor
+public class MerchantController {
+
+    private final MerchantService merchantService;
+
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponse<Merchant>> register(
+            @AuthenticationPrincipal User user,
+            @RequestBody RegisterMerchantRequest request) {
+        Merchant saved = merchantService.registerMerchant(user.getId(), request.getMerchant(), request.getDocuments());
+        return ResponseEntity.ok(ApiResponse.success(saved));
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<ApiResponse<List<Merchant>>> getMyMerchants(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.getMyMerchants(user.getId())));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<Merchant>> getMerchant(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.getMerchantAuthorized(id, user.getId())));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<Merchant>> updateMerchant(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user,
+            @RequestBody Merchant update) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.updateMerchant(id, user.getId(), update)));
+    }
+
+    @GetMapping("/{id}/members")
+    public ResponseEntity<ApiResponse<List<MerchantMember>>> getMembers(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.getMembers(id, user.getId())));
+    }
+
+    @PostMapping("/{id}/members")
+    public ResponseEntity<ApiResponse<MerchantMember>> addMember(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user,
+            @RequestBody AddMemberRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.addMember(id, user.getId(), request.getUserId(), request.getRole())));
+    }
+
+    @DeleteMapping("/{id}/members/{targetUserId}")
+    public ResponseEntity<ApiResponse<Void>> removeMember(
+            @PathVariable Long id,
+            @PathVariable Long targetUserId,
+            @AuthenticationPrincipal User user) {
+        merchantService.removeMember(id, user.getId(), targetUserId);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @GetMapping("/{id}/wallet")
+    public ResponseEntity<ApiResponse<MerchantWallet>> getWallet(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.getWallet(id, user.getId())));
+    }
+
+    @GetMapping("/{id}/ledgers")
+    public ResponseEntity<ApiResponse<Page<MerchantLedger>>> getLedgers(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.getLedgers(id, user.getId(), PageRequest.of(page, size))));
+    }
+
+    @GetMapping("/{id}/withdraws")
+    public ResponseEntity<ApiResponse<Page<MerchantWithdrawRequest>>> getWithdraws(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.getWithdrawRequests(id, user.getId(), PageRequest.of(page, size))));
+    }
+
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<ApiResponse<MerchantWithdrawRequest>> requestWithdraw(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user,
+            @RequestBody WithdrawRequestBody body) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.requestWithdraw(id, user.getId(), body.getAmount(), body.getIdempotencyKey())));
+    }
+
+    // --- Admin Endpoints ---
+    @GetMapping("/admin/list")
+    public ResponseEntity<ApiResponse<Page<Merchant>>> adminList(
+            @RequestParam(required = false) Merchant.Status status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.adminListMerchants(status, PageRequest.of(page, size))));
+    }
+
+    @PostMapping("/admin/{id}/approve")
+    public ResponseEntity<ApiResponse<Merchant>> adminApprove(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.adminApproveMerchant(id)));
+    }
+
+    @PostMapping("/admin/{id}/reject")
+    public ResponseEntity<ApiResponse<Merchant>> adminReject(
+            @PathVariable Long id,
+            @RequestBody ReasonRequest body) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.adminRejectMerchant(id, body.getReason())));
+    }
+
+    @GetMapping("/admin/withdraws")
+    public ResponseEntity<ApiResponse<Page<MerchantWithdrawRequest>>> adminListWithdraws(
+            @RequestParam(required = false) MerchantWithdrawRequest.Status status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.adminListWithdraws(status, PageRequest.of(page, size))));
+    }
+
+    @PostMapping("/admin/withdraws/{withdrawId}/approve")
+    public ResponseEntity<ApiResponse<MerchantWithdrawRequest>> adminApproveWithdraw(
+            @PathVariable Long withdrawId,
+            @AuthenticationPrincipal User admin,
+            @RequestBody ApproveWithdrawBody body) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.adminApproveWithdraw(withdrawId, admin.getId(), body.getTransferProofUrl())));
+    }
+
+    @PostMapping("/admin/withdraws/{withdrawId}/reject")
+    public ResponseEntity<ApiResponse<MerchantWithdrawRequest>> adminRejectWithdraw(
+            @PathVariable Long withdrawId,
+            @AuthenticationPrincipal User admin,
+            @RequestBody ReasonRequest body) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.adminRejectWithdraw(withdrawId, admin.getId(), body.getReason())));
+    }
+
+    @Data
+    public static class RegisterMerchantRequest {
+        private Merchant merchant;
+        private List<MerchantDocument> documents;
+    }
+
+    @Data
+    public static class AddMemberRequest {
+        private Long userId;
+        private MerchantMember.Role role;
+    }
+
+    @Data
+    public static class WithdrawRequestBody {
+        private BigDecimal amount;
+        private String idempotencyKey;
+    }
+
+    @Data
+    public static class ApproveWithdrawBody {
+        private String transferProofUrl;
+    }
+
+    @Data
+    public static class ReasonRequest {
+        private String reason;
+    }
+}
