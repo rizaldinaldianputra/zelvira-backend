@@ -41,8 +41,8 @@ public class ReturnRequestService {
         req.setOrderNumber(order.getOrderNumber());
         req.setMerchantId(order.getMerchantId());
         req.setStatus(ReturnRequest.Status.REQUESTED);
-        if (req.getRefundAmount() == null) {
-            req.setRefundAmount(order.getTotalAmount());
+        if (req.getRefundAmount() == null && order.getTotalAmount() != null) {
+            req.setRefundAmount(BigDecimal.valueOf(order.getTotalAmount()));
         }
         return returnRepository.save(req);
     }
@@ -144,12 +144,14 @@ public class ReturnRequestService {
     }
 
     @Transactional
-    public ReturnRequest adminResolveDispute(Long returnId, Long adminId, boolean approve, BigDecimal refundAmount, String note) {
+    public ReturnRequest adminResolveDispute(Long returnId, Long adminId, boolean approve, BigDecimal refundAmount,
+            String note) {
         ReturnRequest req = returnRepository.findById(returnId)
                 .orElseThrow(() -> new IllegalArgumentException("Return request not found"));
         if (approve) {
             req.setStatus(ReturnRequest.Status.APPROVED);
-            if (refundAmount != null) req.setRefundAmount(refundAmount);
+            if (refundAmount != null)
+                req.setRefundAmount(refundAmount);
         } else {
             req.setStatus(ReturnRequest.Status.REJECTED);
             req.setRejectionReason(note);
