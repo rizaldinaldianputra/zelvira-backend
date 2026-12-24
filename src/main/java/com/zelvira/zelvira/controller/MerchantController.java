@@ -2,6 +2,8 @@ package com.zelvira.zelvira.controller;
 
 import com.zelvira.zelvira.dto.ApiResponse;
 import com.zelvira.zelvira.entity.*;
+import com.zelvira.zelvira.repository.MerchantRepository;
+import com.zelvira.zelvira.repository.ProductRepository;
 import com.zelvira.zelvira.service.MerchantService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,25 @@ import java.util.List;
 public class MerchantController {
 
     private final MerchantService merchantService;
+    private final MerchantRepository merchantRepository;
+    private final ProductRepository productRepository;
+
+    @GetMapping("/slug/{slug}")
+    public ResponseEntity<ApiResponse<Merchant>> getPublicBySlug(@PathVariable String slug) {
+        Merchant merchant = merchantRepository.findBySlug(slug)
+                .filter(m -> m.getStatus() == Merchant.Status.ACTIVE)
+                .orElseThrow(() -> new IllegalArgumentException("Merchant not found"));
+        return ResponseEntity.ok(ApiResponse.success(merchant));
+    }
+
+    @GetMapping("/{id}/products")
+    public ResponseEntity<ApiResponse<Page<Product>>> getMerchantProducts(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                productRepository.findByMerchantId(id, PageRequest.of(page, size))));
+    }
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<Merchant>> register(

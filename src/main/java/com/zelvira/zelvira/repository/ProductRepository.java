@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface ProductRepository extends JpaRepository<Product, Long> {
     Optional<Product> findBySlug(String slug);
 
+    org.springframework.data.domain.Page<Product> findByMerchantId(Long merchantId, org.springframework.data.domain.Pageable pageable);
+
     Optional<Product> findBySku(String sku);
 
     boolean existsBySlug(String slug);
