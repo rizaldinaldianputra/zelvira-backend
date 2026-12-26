@@ -26,7 +26,8 @@ public class MerchantMember {
         MANAGER,
         STAFF_INVENTORY,
         STAFF_ORDER,
-        STAFF_FINANCE
+        STAFF_FINANCE,
+        STAFF_MARKETING
     }
 
     @Id

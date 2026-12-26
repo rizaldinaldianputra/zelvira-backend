@@ -36,6 +36,9 @@ public class Product {
     @Column(name = "merchant_id")
     private Long merchantId;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @Column(nullable = false, length = 255)
     private String name;
 

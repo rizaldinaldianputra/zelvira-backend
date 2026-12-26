@@ -31,6 +31,9 @@ public class StockTransaction {
     @Column(name = "merchant_id")
     private Long merchantId;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @ManyToOne
     @JoinColumn(name = "variant_id", nullable = false)
     private ProductVariant variant;

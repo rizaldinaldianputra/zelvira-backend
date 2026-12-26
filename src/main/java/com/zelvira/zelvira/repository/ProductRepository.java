@@ -14,6 +14,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     org.springframework.data.domain.Page<Product> findByMerchantId(Long merchantId, org.springframework.data.domain.Pageable pageable);
 
+    org.springframework.data.domain.Page<Product> findByMerchantId(Long merchantId, org.springframework.data.domain.Pageable pageable);
+
     Optional<Product> findBySku(String sku);
 
     boolean existsBySlug(String slug);

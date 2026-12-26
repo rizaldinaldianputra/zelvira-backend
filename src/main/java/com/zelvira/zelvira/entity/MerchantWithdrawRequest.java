@@ -21,6 +21,8 @@ public class MerchantWithdrawRequest {
 
     public enum Status {
         PENDING,
+        APPROVED,
+        PROCESSING,
         COMPLETED,
         REJECTED
     }

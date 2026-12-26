@@ -131,6 +131,16 @@ public class MerchantController {
                 merchantService.requestWithdraw(id, user.getId(), body.getAmount(), body.getIdempotencyKey())));
     }
 
+    @GetMapping("/{id}/audit-logs")
+    public ResponseEntity<ApiResponse<Page<AuditLog>>> getAuditLogs(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                merchantService.getAuditLogs(id, user.getId(), PageRequest.of(page, size))));
+    }
+
     // --- Admin Endpoints ---
     @GetMapping("/admin/list")
     public ResponseEntity<ApiResponse<Page<Merchant>>> adminList(

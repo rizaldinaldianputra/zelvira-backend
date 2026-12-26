@@ -45,6 +45,9 @@ public class Merchant {
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 
+    @Column(name = "banner_url", length = 500)
+    private String bannerUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     @Builder.Default
@@ -56,7 +59,7 @@ public class Merchant {
     @Column(name = "owner_user_id", nullable = false)
     private Long ownerUserId;
 
-    // Shipping origin & pickup contact
+    // Store & Warehouse Address (Shipping Origin)
     @Column(name = "address_line", length = 500)
     private String addressLine;
 
@@ -90,7 +93,21 @@ public class Merchant {
     @Column(name = "pic_phone", length = 30)
     private String picPhone;
 
-    // Bank account for manual withdraw
+    // Operational Settings
+    @Column(name = "operating_hours", length = 500)
+    private String operatingHours;
+
+    @Column(name = "is_holiday_mode", nullable = false)
+    @Builder.Default
+    private Boolean isHolidayMode = false;
+
+    @Column(name = "holiday_note", length = 300)
+    private String holidayNote;
+
+    @Column(name = "return_policy", length = 1000)
+    private String returnPolicy;
+
+    // Bank Account
     @Column(name = "bank_code", length = 30)
     private String bankCode;
 
@@ -103,7 +120,7 @@ public class Merchant {
     @Column(name = "account_holder_name", length = 150)
     private String accountHolderName;
 
-    // Optional per-merchant commission override (%). Null = use global platform fee
+    // Marketplace Commission Override (%)
     @Column(name = "commission_rate", precision = 5, scale = 2)
     private BigDecimal commissionRate;
 

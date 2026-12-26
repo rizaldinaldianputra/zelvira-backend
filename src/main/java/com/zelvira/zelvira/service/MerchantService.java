@@ -26,6 +26,7 @@ public class MerchantService {
     private final MerchantWalletRepository walletRepository;
     private final MerchantLedgerRepository ledgerRepository;
     private final MerchantWithdrawRequestRepository withdrawRepository;
+    private final AuditLogRepository auditLogRepository;
 
     @Transactional
     public Merchant registerMerchant(Long userId, Merchant request, List<MerchantDocument> documents) {
@@ -62,6 +63,7 @@ public class MerchantService {
             }
         }
 
+        log(saved.getId(), userId, "MERCHANT_REGISTERED", "Merchant", String.valueOf(saved.getId()), saved.getName());
         return saved;
     }
 
@@ -91,6 +93,7 @@ public class MerchantService {
         if (update.getName() != null) existing.setName(update.getName());
         if (update.getDescription() != null) existing.setDescription(update.getDescription());
         if (update.getLogoUrl() != null) existing.setLogoUrl(update.getLogoUrl());
+        if (update.getBannerUrl() != null) existing.setBannerUrl(update.getBannerUrl());
         if (update.getAddressLine() != null) existing.setAddressLine(update.getAddressLine());
         if (update.getProvinceId() != null) existing.setProvinceId(update.getProvinceId());
         if (update.getProvinceName() != null) existing.setProvinceName(update.getProvinceName());
@@ -103,11 +106,16 @@ public class MerchantService {
         if (update.getLongitude() != null) existing.setLongitude(update.getLongitude());
         if (update.getPicName() != null) existing.setPicName(update.getPicName());
         if (update.getPicPhone() != null) existing.setPicPhone(update.getPicPhone());
+        if (update.getOperatingHours() != null) existing.setOperatingHours(update.getOperatingHours());
+        if (update.getIsHolidayMode() != null) existing.setIsHolidayMode(update.getIsHolidayMode());
+        if (update.getHolidayNote() != null) existing.setHolidayNote(update.getHolidayNote());
+        if (update.getReturnPolicy() != null) existing.setReturnPolicy(update.getReturnPolicy());
         if (update.getBankCode() != null) existing.setBankCode(update.getBankCode());
         if (update.getBankName() != null) existing.setBankName(update.getBankName());
         if (update.getAccountNumber() != null) existing.setAccountNumber(update.getAccountNumber());
         if (update.getAccountHolderName() != null) existing.setAccountHolderName(update.getAccountHolderName());
 
+        log(merchantId, userId, "MERCHANT_UPDATED", "Merchant", String.valueOf(merchantId), "Updated store settings");
         return merchantRepository.save(existing);
     }
 
@@ -128,7 +136,7 @@ public class MerchantService {
         if (memberRepository.existsByMerchantIdAndUserIdAndIsActiveTrue(merchantId, targetUserId)) {
             throw new IllegalStateException("User is already a member of this merchant");
         }
-        return memberRepository.save(MerchantMember.builder()
+        MerchantMember saved = memberRepository.save(MerchantMember.builder()
                 .merchantId(merchantId)
                 .userId(targetUserId)
                 .role(role)
@@ -136,6 +144,8 @@ public class MerchantService {
                 .isActive(true)
                 .invitedBy(actorUserId)
                 .build());
+        log(merchantId, actorUserId, "MEMBER_ADDED", "MerchantMember", String.valueOf(targetUserId), role.name());
+        return saved;
     }
 
     @Transactional
@@ -151,6 +161,7 @@ public class MerchantService {
         }
         target.setIsActive(false);
         memberRepository.save(target);
+        log(merchantId, actorUserId, "MEMBER_REMOVED", "MerchantMember", String.valueOf(targetUserId), null);
     }
 
     public MerchantWallet getWallet(Long merchantId, Long userId) {
@@ -222,6 +233,7 @@ public class MerchantService {
                 .description("Withdraw request #" + req.getId())
                 .build());
 
+        log(merchantId, userId, "WITHDRAW_REQUESTED", "MerchantWithdrawRequest", String.valueOf(req.getId()), amount.toPlainString());
         return req;
     }
 
@@ -251,6 +263,11 @@ public class MerchantService {
                 .referenceId(orderNumber)
                 .description("Settlement order " + orderNumber + " (fee " + rate + "%)")
                 .build());
+    }
+
+    public Page<AuditLog> getAuditLogs(Long merchantId, Long userId, Pageable pageable) {
+        requireMember(merchantId, userId);
+        return auditLogRepository.findByMerchantIdOrderByCreatedAtDesc(merchantId, pageable);
     }
 
     // --- Admin Actions ---
@@ -284,8 +301,8 @@ public class MerchantService {
     public MerchantWithdrawRequest adminApproveWithdraw(Long withdrawId, Long adminUserId, String transferProofUrl) {
         MerchantWithdrawRequest req = withdrawRepository.findById(withdrawId)
                 .orElseThrow(() -> new IllegalArgumentException("Withdraw request not found"));
-        if (req.getStatus() != MerchantWithdrawRequest.Status.PENDING) {
-            throw new IllegalStateException("Withdraw request is not PENDING");
+        if (req.getStatus() != MerchantWithdrawRequest.Status.PENDING && req.getStatus() != MerchantWithdrawRequest.Status.APPROVED) {
+            throw new IllegalStateException("Withdraw request is not PENDING/APPROVED");
         }
         MerchantWallet wallet = walletRepository.findByMerchantIdForUpdate(req.getMerchantId())
                 .orElseThrow(() -> new IllegalArgumentException("Wallet not found"));
@@ -333,5 +350,16 @@ public class MerchantService {
     private MerchantMember requireMember(Long merchantId, Long userId) {
         return memberRepository.findByMerchantIdAndUserIdAndIsActiveTrue(merchantId, userId)
                 .orElseThrow(() -> new SecurityException("Access denied to merchant " + merchantId));
+    }
+
+    private void log(Long merchantId, Long actorUserId, String action, String entityType, String entityId, String details) {
+        auditLogRepository.save(AuditLog.builder()
+                .merchantId(merchantId)
+                .actorUserId(actorUserId)
+                .action(action)
+                .entityType(entityType)
+                .entityId(entityId)
+                .details(details)
+                .build());
     }
 }
