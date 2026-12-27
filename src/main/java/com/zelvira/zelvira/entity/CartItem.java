@@ -22,9 +22,6 @@ public class CartItem {
     @Column(name = "merchant_id")
     private Long merchantId;
 
-    @Column(name = "merchant_id")
-    private Long merchantId;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -64,8 +61,8 @@ public class CartItem {
     public static class CartItemBuilder {
         private Long id;
 
-    @Column(name = "merchant_id")
-    private Long merchantId;
+        @Column(name = "merchant_id")
+        private Long merchantId;
         private User user;
         private ProductVariant productVariant;
         private Integer quantity;
