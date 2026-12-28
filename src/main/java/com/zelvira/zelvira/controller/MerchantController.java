@@ -140,35 +140,28 @@ public class MerchantController {
         Long targetUserId = request.getUserId();
         if (targetUserId == null) {
             if (request.getEmail() == null || request.getEmail().isBlank()) {
-                throw new IllegalArgumentException("Email atau User ID wajib diisi.");
+                throw new IllegalArgumentException("Email staff wajib diisi.");
+            }
+            if (request.getPassword() == null || request.getPassword().length() < 6) {
+                throw new IllegalArgumentException("Password staff baru minimal 6 karakter.");
             }
             String cleanEmail = request.getEmail().trim().toLowerCase();
-            var existingOpt = userRepository.findByEmail(cleanEmail);
-            if (existingOpt.isPresent()) {
-                User existing = existingOpt.get();
-                Role merchantRole = roleRepository.findByName("ROLE_MERCHANT")
-                        .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_MERCHANT").build()));
-                if (existing.getRoles().stream().noneMatch(r -> "ROLE_MERCHANT".equals(r.getName()))) {
-                    existing.getRoles().add(merchantRole);
-                    userRepository.save(existing);
-                }
-                targetUserId = existing.getId();
-            } else {
-                if (request.getPassword() == null || request.getPassword().length() < 6) {
-                    throw new IllegalArgumentException("Password staff baru minimal 6 karakter.");
-                }
-                Role merchantRole = roleRepository.findByName("ROLE_MERCHANT")
-                        .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_MERCHANT").build()));
-                User created = userRepository.save(User.builder()
-                        .email(cleanEmail)
-                        .password(passwordEncoder.encode(request.getPassword()))
-                        .fullName(request.getFullName() != null && !request.getFullName().isBlank()
-                                ? request.getFullName().trim() : cleanEmail)
-                        .isActive(true)
-                        .roles(Set.of(merchantRole))
-                        .build());
-                targetUserId = created.getId();
+            if (userRepository.findByEmail(cleanEmail).isPresent()) {
+                throw new IllegalStateException("Email sudah terdaftar. Gunakan email baru khusus untuk staff toko ini.");
             }
+            Role merchantRole = roleRepository.findByName("ROLE_MERCHANT")
+                    .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_MERCHANT").build()));
+            User created = userRepository.save(User.builder()
+                    .email(cleanEmail)
+                    .password(passwordEncoder.encode(request.getPassword()))
+                    .fullName(request.getFullName() != null && !request.getFullName().isBlank()
+                            ? request.getFullName().trim() : cleanEmail)
+                    .isActive(true)
+                    .roles(Set.of(merchantRole))
+                    .build());
+            targetUserId = created.getId();
+        } else {
+            throw new IllegalArgumentException("Penambahan staff hanya mendukung pembuatan akun staff baru untuk merchant ini.");
         }
         return ResponseEntity.ok(ApiResponse.success(
                 merchantService.addMember(id, user.getId(), targetUserId, request.getRole(), request.getMenuKeys())));
