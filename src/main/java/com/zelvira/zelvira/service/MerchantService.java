@@ -27,6 +27,8 @@ public class MerchantService {
     private final MerchantLedgerRepository ledgerRepository;
     private final MerchantWithdrawRequestRepository withdrawRepository;
     private final AuditLogRepository auditLogRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
 
     @Transactional
     public Merchant registerMerchant(Long userId, Merchant request, List<MerchantDocument> documents) {
@@ -281,7 +283,21 @@ public class MerchantService {
                 .orElseThrow(() -> new IllegalArgumentException("Merchant not found"));
         m.setStatus(Merchant.Status.ACTIVE);
         m.setRejectionReason(null);
-        return merchantRepository.save(m);
+        Merchant saved = merchantRepository.save(m);
+
+        // Grant ROLE_MERCHANT to owner account so they can access Zelvira Seller Center
+        if (m.getOwnerUserId() != null && m.getOwnerUserId() > 0) {
+            userRepository.findById(m.getOwnerUserId()).ifPresent(owner -> {
+                Role merchantRole = roleRepository.findByName("ROLE_MERCHANT")
+                        .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_MERCHANT").build()));
+                if (owner.getRoles().stream().noneMatch(r -> "ROLE_MERCHANT".equals(r.getName()))) {
+                    owner.getRoles().add(merchantRole);
+                    userRepository.save(owner);
+                }
+            });
+        }
+
+        return saved;
     }
 
     @Transactional

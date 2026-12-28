@@ -100,8 +100,21 @@ public class SecurityConfig {
                         // 3. Public Shipping Rate & Tracking calculation (Storefront & Mobile)
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/shipping/cost",
-                                "/api/v1/shipping/track")
+                                "/api/v1/shipping/track",
+                                "/api/merchants/register")
                         .permitAll()
+
+                        // 3b. Super Admin Only: Merchant/Return Approval & Global Categories/Brands Mutations
+                        .requestMatchers(
+                                "/api/merchants/admin/**",
+                                "/api/returns/admin/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/categories/**", "/api/v1/brands/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/categories/**", "/api/v1/brands/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/categories/**", "/api/v1/brands/**")
+                        .hasRole("ADMIN")
 
                         // 4. Public Storefront & Mobile Read-Only (GET) Endpoints
                         // Mutations (POST, PUT, DELETE, PATCH) on these resources require authentication!
@@ -137,7 +150,9 @@ public class SecurityConfig {
                                 "/api/v1/shipping/**",
                                 "/api/vouchers",
                                 "/api/vouchers/all",
-                                "/api/vouchers/code/**")
+                                "/api/vouchers/code/**",
+                                "/api/merchants/slug/**",
+                                "/api/merchants/*/products")
                         .permitAll()
 
                         // 4b. Hermes AI Integration API (authenticated by HermesAiAuthFilter)

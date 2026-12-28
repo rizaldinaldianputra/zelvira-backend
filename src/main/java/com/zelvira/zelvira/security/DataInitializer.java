@@ -55,6 +55,7 @@ public class DataInitializer implements CommandLineRunner {
         // 1. Initialize Roles
         Role adminRole = createRoleIfNotFound("ROLE_ADMIN");
         Role userRole = createRoleIfNotFound("ROLE_USER");
+        createRoleIfNotFound("ROLE_MERCHANT");
         createRoleIfNotFound("ROLE_CUSTOMER_SERVICE");
         createRoleIfNotFound("ROLE_SHIPPING");
 

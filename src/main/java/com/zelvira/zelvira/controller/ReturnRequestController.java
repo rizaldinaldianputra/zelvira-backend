@@ -2,7 +2,7 @@ package com.zelvira.zelvira.controller;
 
 import com.zelvira.zelvira.dto.ApiResponse;
 import com.zelvira.zelvira.entity.ReturnRequest;
-import com.zelvira.zelvira.entity.User;
+import com.zelvira.zelvira.security.CustomUserDetails;
 import com.zelvira.zelvira.service.ReturnRequestService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -23,14 +23,14 @@ public class ReturnRequestController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<ReturnRequest>> create(
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal CustomUserDetails user,
             @RequestBody ReturnRequest request) {
         return ResponseEntity.ok(ApiResponse.success(returnService.createReturn(user.getId(), request)));
     }
 
     @GetMapping("/my")
     public ResponseEntity<ApiResponse<Page<ReturnRequest>>> myReturns(
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal CustomUserDetails user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -40,7 +40,7 @@ public class ReturnRequestController {
     @GetMapping("/merchant/{merchantId}")
     public ResponseEntity<ApiResponse<Page<ReturnRequest>>> merchantReturns(
             @PathVariable Long merchantId,
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal CustomUserDetails user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -50,14 +50,14 @@ public class ReturnRequestController {
     @PostMapping("/{id}/approve")
     public ResponseEntity<ApiResponse<ReturnRequest>> approve(
             @PathVariable Long id,
-            @AuthenticationPrincipal User user) {
+            @AuthenticationPrincipal CustomUserDetails user) {
         return ResponseEntity.ok(ApiResponse.success(returnService.approveByMerchant(id, user.getId())));
     }
 
     @PostMapping("/{id}/reject")
     public ResponseEntity<ApiResponse<ReturnRequest>> reject(
             @PathVariable Long id,
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal CustomUserDetails user,
             @RequestBody ReasonBody body) {
         return ResponseEntity.ok(ApiResponse.success(returnService.rejectByMerchant(id, user.getId(), body.getReason())));
     }
@@ -65,14 +65,14 @@ public class ReturnRequestController {
     @PostMapping("/{id}/dispute")
     public ResponseEntity<ApiResponse<ReturnRequest>> dispute(
             @PathVariable Long id,
-            @AuthenticationPrincipal User user) {
+            @AuthenticationPrincipal CustomUserDetails user) {
         return ResponseEntity.ok(ApiResponse.success(returnService.disputeByBuyer(id, user.getId())));
     }
 
     @PostMapping("/{id}/ship-back")
     public ResponseEntity<ApiResponse<ReturnRequest>> shipBack(
             @PathVariable Long id,
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal CustomUserDetails user,
             @RequestBody ShipBackBody body) {
         return ResponseEntity.ok(ApiResponse.success(
                 returnService.submitReturnShipping(id, user.getId(), body.getCourier(), body.getTrackingNumber())));
@@ -81,7 +81,7 @@ public class ReturnRequestController {
     @PostMapping("/{id}/resolve")
     public ResponseEntity<ApiResponse<ReturnRequest>> resolve(
             @PathVariable Long id,
-            @AuthenticationPrincipal User user) {
+            @AuthenticationPrincipal CustomUserDetails user) {
         return ResponseEntity.ok(ApiResponse.success(returnService.confirmReceivedAndResolve(id, user.getId())));
     }
 
@@ -97,7 +97,7 @@ public class ReturnRequestController {
     @PostMapping("/admin/{id}/resolve-dispute")
     public ResponseEntity<ApiResponse<ReturnRequest>> adminResolveDispute(
             @PathVariable Long id,
-            @AuthenticationPrincipal User admin,
+            @AuthenticationPrincipal CustomUserDetails admin,
             @RequestBody AdminDisputeBody body) {
         return ResponseEntity.ok(ApiResponse.success(
                 returnService.adminResolveDispute(id, admin.getId(), body.isApprove(), body.getRefundAmount(), body.getNote())));
