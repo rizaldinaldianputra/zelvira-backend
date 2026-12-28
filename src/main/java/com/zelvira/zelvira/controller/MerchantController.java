@@ -2,6 +2,7 @@ package com.zelvira.zelvira.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zelvira.zelvira.dto.ApiResponse;
+import com.zelvira.zelvira.dto.ProductResponse;
 import com.zelvira.zelvira.entity.*;
 import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.ProductRepository;
@@ -10,6 +11,7 @@ import com.zelvira.zelvira.repository.UserRepository;
 import com.zelvira.zelvira.security.CustomUserDetails;
 import com.zelvira.zelvira.service.FileStorageService;
 import com.zelvira.zelvira.service.MerchantService;
+import com.zelvira.zelvira.service.ProductService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -34,6 +36,7 @@ public class MerchantController {
     private final MerchantService merchantService;
     private final MerchantRepository merchantRepository;
     private final ProductRepository productRepository;
+    private final ProductService productService;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
@@ -49,12 +52,14 @@ public class MerchantController {
     }
 
     @GetMapping("/{id}/products")
-    public ResponseEntity<ApiResponse<Page<Product>>> getMerchantProducts(
+    public ResponseEntity<ApiResponse<Page<ProductResponse>>> getMerchantProducts(
             @PathVariable Long id,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(ApiResponse.success(
-                productRepository.findByMerchantId(id, PageRequest.of(page, size))));
+            @RequestParam(defaultValue = "12") int size) {
+        Page<ProductResponse> result = productRepository
+                .findByMerchantId(id, PageRequest.of(page, size))
+                .map(productService::mapToResponse);
+        return ResponseEntity.ok(ApiResponse.success(result));
     }
 
     @PostMapping(value = "/register", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

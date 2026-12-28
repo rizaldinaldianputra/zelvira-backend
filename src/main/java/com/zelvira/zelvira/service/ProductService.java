@@ -492,7 +492,7 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
-    private ProductResponse mapToResponse(Product product) {
+    public ProductResponse mapToResponse(Product product) {
         Long mId = product.getMerchantId() != null ? product.getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID;
         ProductResponse response = ProductResponse.builder()
                 .id(product.getId())
