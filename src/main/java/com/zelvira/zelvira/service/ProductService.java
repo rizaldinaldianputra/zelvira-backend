@@ -34,6 +34,7 @@ public class ProductService {
     private final StockTransactionRepository transactionRepository;
     private final com.zelvira.zelvira.repository.CartItemRepository cartItemRepository;
     private final com.zelvira.zelvira.repository.ReviewRepository reviewRepository;
+    private final com.zelvira.zelvira.repository.MerchantRepository merchantRepository;
     private final MerchantContextService merchantContextService;
 
     private final List<MarketplaceService> marketplaceServices;
@@ -45,6 +46,7 @@ public class ProductService {
             ProductImageRepository imageRepository, StockTransactionRepository transactionRepository,
             com.zelvira.zelvira.repository.CartItemRepository cartItemRepository,
             com.zelvira.zelvira.repository.ReviewRepository reviewRepository,
+            com.zelvira.zelvira.repository.MerchantRepository merchantRepository,
             MerchantContextService merchantContextService,
             List<MarketplaceService> marketplaceServices) {
         this.productRepository = productRepository;
@@ -53,6 +55,7 @@ public class ProductService {
         this.transactionRepository = transactionRepository;
         this.cartItemRepository = cartItemRepository;
         this.reviewRepository = reviewRepository;
+        this.merchantRepository = merchantRepository;
         this.merchantContextService = merchantContextService;
         this.marketplaceServices = marketplaceServices;
     }
@@ -481,8 +484,10 @@ public class ProductService {
     }
 
     private ProductResponse mapToResponse(Product product) {
+        Long mId = product.getMerchantId() != null ? product.getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID;
         ProductResponse response = ProductResponse.builder()
                 .id(product.getId())
+                .merchantId(mId)
                 .name(product.getName())
                 .slug(product.getSlug())
                 .sku(product.getSku())
@@ -498,6 +503,12 @@ public class ProductService {
                 .createdAt(product.getCreatedAt())
                 .updatedAt(product.getUpdatedAt())
                 .build();
+
+        merchantRepository.findById(mId).ifPresent(m -> {
+            response.setMerchantName(m.getName());
+            response.setMerchantSlug(m.getSlug());
+            response.setMerchantCity(m.getCityName());
+        });
 
         if (product.getCategory() != null) {
             response.setCategory(com.zelvira.zelvira.dto.CategoryResponse.builder()

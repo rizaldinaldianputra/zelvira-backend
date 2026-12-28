@@ -15,6 +15,10 @@ import java.util.List;
 @AllArgsConstructor
 public class ProductResponse {
     private Long id;
+    private Long merchantId;
+    private String merchantName;
+    private String merchantSlug;
+    private String merchantCity;
     private String name;
     private String slug;
     private String sku;
