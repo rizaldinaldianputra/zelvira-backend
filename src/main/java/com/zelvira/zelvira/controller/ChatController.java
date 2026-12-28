@@ -9,6 +9,7 @@ import com.zelvira.zelvira.entity.User;
 import com.zelvira.zelvira.repository.ChatMessageRepository;
 import com.zelvira.zelvira.repository.ChatRoomRepository;
 import com.zelvira.zelvira.repository.MerchantRepository;
+import com.zelvira.zelvira.repository.OrderRepository;
 import com.zelvira.zelvira.repository.UserRepository;
 import com.zelvira.zelvira.service.AiChatService;
 import com.zelvira.zelvira.service.MerchantContextService;
@@ -32,6 +33,7 @@ public class ChatController {
     private final SimpMessagingTemplate messagingTemplate;
     private final MerchantContextService merchantContextService;
     private final MerchantRepository merchantRepository;
+    private final OrderRepository orderRepository;
 
     public ChatController(WhatsAppService whatsappService,
             ChatRoomRepository chatRoomRepository,
@@ -40,7 +42,8 @@ public class ChatController {
             AiChatService aiChatService,
             SimpMessagingTemplate messagingTemplate,
             MerchantContextService merchantContextService,
-            MerchantRepository merchantRepository) {
+            MerchantRepository merchantRepository,
+            OrderRepository orderRepository) {
         this.whatsappService = whatsappService;
         this.chatRoomRepository = chatRoomRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -49,6 +52,7 @@ public class ChatController {
         this.messagingTemplate = messagingTemplate;
         this.merchantContextService = merchantContextService;
         this.merchantRepository = merchantRepository;
+        this.orderRepository = orderRepository;
     }
 
     @PostMapping("/send")
@@ -145,9 +149,50 @@ public class ChatController {
                 .orElseGet(() -> ResponseEntity.ok(ApiResponse.success("No chat history", Collections.emptyList())));
     }
 
+    @PostMapping("/rooms/complaint")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> openComplaintChatRoom(
+            @RequestBody Map<String, Object> body) {
+        if (merchantContextService.getCurrentPrincipal() == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "Silakan login untuk mengajukan komplain."));
+        }
+        Long userId = merchantContextService.getCurrentPrincipal().getId();
+        Long orderId = body.get("orderId") != null ? Long.valueOf(String.valueOf(body.get("orderId"))) : null;
+        if (orderId == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "orderId wajib diisi."));
+        }
+        var orderOpt = orderRepository.findById(orderId);
+        if (orderOpt.isEmpty()) {
+            return ResponseEntity.status(404).body(ApiResponse.error(404, "Pesanan tidak ditemukan."));
+        }
+        var order = orderOpt.get();
+        if (order.getUserId() != null && !order.getUserId().equals(userId)) {
+            return ResponseEntity.status(403).body(ApiResponse.error(403, "Akses ditolak untuk pesanan ini."));
+        }
+        if (!"COMPLETED".equalsIgnoreCase(order.getStatus())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "Chat komplain hanya dapat dibuka setelah status pesanan COMPLETED."));
+        }
+        Long mId = order.getMerchantId() != null ? order.getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        String roomId = "complaint_order_" + orderId + "_merchant_" + mId + "_user_" + userId;
+        ChatRoom room = chatRoomRepository.findByRoomId(roomId)
+                .orElseGet(() -> chatRoomRepository.save(ChatRoom.builder()
+                        .roomId(roomId)
+                        .merchantId(mId)
+                        .userId(userId)
+                        .chatMode("LIVE_CS")
+                        .build()));
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", room.getId());
+        data.put("roomId", room.getRoomId());
+        data.put("orderId", orderId);
+        data.put("merchantId", room.getMerchantId());
+        data.put("userId", room.getUserId());
+        return ResponseEntity.ok(ApiResponse.success("Complaint chat room ready", data));
+    }
+
     @GetMapping("/rooms")
     public ResponseEntity<ApiResponse<List<ChatRoomDto>>> getChatRooms(
-            @RequestParam(required = false) Long merchantId) {
+            @RequestParam(required = false) Long merchantId,
+            @RequestParam(required = false) String type) {
         List<ChatRoom> rooms;
         if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
             List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
@@ -162,6 +207,11 @@ public class ChatController {
             rooms = chatRoomRepository.findByMerchantIdOrderByUpdatedAtDesc(merchantId);
         } else {
             rooms = chatRoomRepository.findAllByOrderByUpdatedAtDesc();
+        }
+        if ("COMPLAINT".equalsIgnoreCase(type)) {
+            rooms = rooms.stream().filter(r -> r.getRoomId() != null && r.getRoomId().startsWith("complaint_order_")).toList();
+        } else {
+            rooms = rooms.stream().filter(r -> r.getRoomId() == null || !r.getRoomId().startsWith("complaint_order_")).toList();
         }
         List<ChatRoomDto> dtos = rooms.stream().map(room -> {
             String roomId = room.getRoomId();
