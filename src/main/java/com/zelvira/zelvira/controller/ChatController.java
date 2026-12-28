@@ -8,6 +8,7 @@ import com.zelvira.zelvira.entity.ChatRoom;
 import com.zelvira.zelvira.entity.User;
 import com.zelvira.zelvira.repository.ChatMessageRepository;
 import com.zelvira.zelvira.repository.ChatRoomRepository;
+import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.UserRepository;
 import com.zelvira.zelvira.service.AiChatService;
 import com.zelvira.zelvira.service.MerchantContextService;
@@ -30,6 +31,7 @@ public class ChatController {
     private final AiChatService aiChatService;
     private final SimpMessagingTemplate messagingTemplate;
     private final MerchantContextService merchantContextService;
+    private final MerchantRepository merchantRepository;
 
     public ChatController(WhatsAppService whatsappService,
             ChatRoomRepository chatRoomRepository,
@@ -37,7 +39,8 @@ public class ChatController {
             UserRepository userRepository,
             AiChatService aiChatService,
             SimpMessagingTemplate messagingTemplate,
-            MerchantContextService merchantContextService) {
+            MerchantContextService merchantContextService,
+            MerchantRepository merchantRepository) {
         this.whatsappService = whatsappService;
         this.chatRoomRepository = chatRoomRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -45,6 +48,7 @@ public class ChatController {
         this.aiChatService = aiChatService;
         this.messagingTemplate = messagingTemplate;
         this.merchantContextService = merchantContextService;
+        this.merchantRepository = merchantRepository;
     }
 
     @PostMapping("/send")
@@ -58,6 +62,34 @@ public class ChatController {
 
         whatsappService.sendText(phoneNumber, message);
         return ResponseEntity.ok(ApiResponse.success("Message sent successfully", null));
+    }
+
+    @GetMapping("/my-rooms")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMyChatRooms() {
+        if (merchantContextService.getCurrentPrincipal() == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "Silakan login terlebih dahulu."));
+        }
+        Long userId = merchantContextService.getCurrentPrincipal().getId();
+        List<ChatRoom> rooms = chatRoomRepository.findByUserIdOrderByUpdatedAtDesc(userId);
+        List<Map<String, Object>> result = rooms.stream().map(room -> {
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", room.getId());
+            item.put("roomId", room.getRoomId());
+            Long mId = room.getMerchantId() != null ? room.getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID;
+            item.put("merchantId", mId);
+            merchantRepository.findById(mId).ifPresent(m -> {
+                item.put("merchantName", m.getName());
+                item.put("merchantSlug", m.getSlug());
+                item.put("merchantLogo", m.getLogoUrl());
+            });
+            String lastMsg = chatMessageRepository.findTopByChatRoomIdOrderByCreatedAtDesc(room.getId())
+                    .map(m -> m.getContent() != null ? m.getContent() : "[Lampiran]")
+                    .orElse("Belum ada pesan");
+            item.put("lastMessage", lastMsg);
+            item.put("updatedAt", room.getUpdatedAt());
+            return item;
+        }).toList();
+        return ResponseEntity.ok(ApiResponse.success("My chat rooms retrieved", result));
     }
 
     @PostMapping("/rooms/merchant")
