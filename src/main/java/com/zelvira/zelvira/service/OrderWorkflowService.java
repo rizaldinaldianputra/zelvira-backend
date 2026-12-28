@@ -85,6 +85,20 @@ public class OrderWorkflowService {
                         order.setTrackingNumber(variables.get("trackingNumber").toString());
                         order.setStatus("DELIVERING");
                         orderRepository.save(order);
+                    } else if (variables != null && (
+                            Boolean.TRUE.equals(variables.get("isReceived"))
+                            || "true".equalsIgnoreCase(String.valueOf(variables.get("isReceived")))
+                            || "RECEIVED".equalsIgnoreCase(String.valueOf(variables.get("status")))
+                            || "COMPLETED".equalsIgnoreCase(String.valueOf(variables.get("status"))))) {
+                        order.setStatus("COMPLETED");
+                        orderRepository.save(order);
+                    } else if (task.getName() != null && (
+                            task.getName().toLowerCase().contains("terima")
+                            || task.getName().toLowerCase().contains("received")
+                            || task.getName().toLowerCase().contains("confirm")
+                            || task.getName().toLowerCase().contains("selesai"))) {
+                        order.setStatus("COMPLETED");
+                        orderRepository.save(order);
                     }
                 }
             }

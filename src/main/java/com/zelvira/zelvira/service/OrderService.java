@@ -114,15 +114,18 @@ public class OrderService {
     public Order updateOrderStatus(Long id, String status) {
         Order order = getOrderById(id);
         String oldStatus = order.getStatus();
-        order.setStatus(status);
+        String normalizedStatus = ("RECEIVED".equalsIgnoreCase(status) || "DELIVERED".equalsIgnoreCase(status))
+                ? "COMPLETED"
+                : status;
+        order.setStatus(normalizedStatus);
         Order saved = orderRepository.save(order);
 
-        if (!status.equals(oldStatus)) {
+        if (!normalizedStatus.equalsIgnoreCase(oldStatus)) {
             User user = userRepository.findById(saved.getUserId()).orElse(null);
             if (user != null) {
                 // Award points if order is paid (PROCESSING or PAID) and points not already
                 // awarded
-                if ((status.equals("PROCESSING") || status.equals("PAID")) &&
+                if ((normalizedStatus.equals("PROCESSING") || normalizedStatus.equals("PAID")) &&
                         saved.getTotalPointsEarned() != null && saved.getTotalPointsEarned() > 0 &&
                         (saved.getPointsAwarded() == null || !saved.getPointsAwarded())) {
 
@@ -134,7 +137,7 @@ public class OrderService {
                 }
 
                 // Send paid invoice email when transition to PAID / PROCESSING occurs
-                if ((status.equalsIgnoreCase("PAID") || status.equalsIgnoreCase("PROCESSING"))
+                if ((normalizedStatus.equalsIgnoreCase("PAID") || normalizedStatus.equalsIgnoreCase("PROCESSING"))
                         && !oldStatus.equalsIgnoreCase("PAID") && !oldStatus.equalsIgnoreCase("PROCESSING")) {
                     try {
                         if (user.getEmail() != null && !user.getEmail().trim().isEmpty()) {
@@ -146,7 +149,7 @@ public class OrderService {
                     }
                 }
 
-                notificationService.notifyOrderStatusChanged(saved, user, status);
+                notificationService.notifyOrderStatusChanged(saved, user, normalizedStatus);
             }
         }
         return saved;
