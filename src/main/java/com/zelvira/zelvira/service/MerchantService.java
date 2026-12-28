@@ -309,6 +309,36 @@ public class MerchantService {
         return merchantRepository.save(m);
     }
 
+    @Transactional
+    public Merchant adminSuspendMerchant(Long merchantId, String reason) {
+        Merchant m = merchantRepository.findById(merchantId)
+                .orElseThrow(() -> new IllegalArgumentException("Merchant not found"));
+        m.setStatus(Merchant.Status.SUSPENDED);
+        m.setRejectionReason(reason);
+        return merchantRepository.save(m);
+    }
+
+    @Transactional
+    public Merchant adminActivateMerchant(Long merchantId) {
+        Merchant m = merchantRepository.findById(merchantId)
+                .orElseThrow(() -> new IllegalArgumentException("Merchant not found"));
+        m.setStatus(Merchant.Status.ACTIVE);
+        m.setRejectionReason(null);
+        return merchantRepository.save(m);
+    }
+
+    public java.util.Map<String, Object> adminGetMerchantDetail(Long merchantId) {
+        Merchant m = merchantRepository.findById(merchantId)
+                .orElseThrow(() -> new IllegalArgumentException("Merchant not found"));
+        List<MerchantDocument> docs = documentRepository.findByMerchantId(merchantId);
+        MerchantWallet wallet = walletRepository.findByMerchantId(merchantId).orElse(null);
+        java.util.Map<String, Object> result = new java.util.HashMap<>();
+        result.put("merchant", m);
+        result.put("documents", docs);
+        result.put("wallet", wallet);
+        return result;
+    }
+
     public Page<MerchantWithdrawRequest> adminListWithdraws(MerchantWithdrawRequest.Status status, Pageable pageable) {
         return status != null ? withdrawRepository.findByStatusOrderByCreatedAtDesc(status, pageable) : withdrawRepository.findAll(pageable);
     }

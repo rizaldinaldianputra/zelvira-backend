@@ -218,6 +218,23 @@ public class MerchantController {
         return ResponseEntity.ok(ApiResponse.success(merchantService.adminRejectMerchant(id, body.getReason())));
     }
 
+    @GetMapping("/admin/{id}")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> adminGetDetail(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.adminGetMerchantDetail(id)));
+    }
+
+    @PostMapping("/admin/{id}/suspend")
+    public ResponseEntity<ApiResponse<Merchant>> adminSuspend(
+            @PathVariable Long id,
+            @RequestBody ReasonRequest body) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.adminSuspendMerchant(id, body.getReason())));
+    }
+
+    @PostMapping("/admin/{id}/activate")
+    public ResponseEntity<ApiResponse<Merchant>> adminActivate(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(merchantService.adminActivateMerchant(id)));
+    }
+
     @GetMapping("/admin/withdraws")
     public ResponseEntity<ApiResponse<Page<MerchantWithdrawRequest>>> adminListWithdraws(
             @RequestParam(required = false) MerchantWithdrawRequest.Status status,
