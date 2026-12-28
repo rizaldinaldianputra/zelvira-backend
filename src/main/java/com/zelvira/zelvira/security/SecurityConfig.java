@@ -109,11 +109,11 @@ public class SecurityConfig {
                                 "/api/merchants/admin/**",
                                 "/api/returns/admin/**")
                         .hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/categories/**", "/api/v1/brands/**")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/categories/**", "/api/v1/brands/**", "/api/flash-sales/**", "/api/v1/content/**")
                         .hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/categories/**", "/api/v1/brands/**")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/categories/**", "/api/v1/brands/**", "/api/flash-sales/**", "/api/v1/content/**")
                         .hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/categories/**", "/api/v1/brands/**")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/categories/**", "/api/v1/brands/**", "/api/flash-sales/**", "/api/v1/content/**")
                         .hasRole("ADMIN")
 
                         // 4. Public Storefront & Mobile Read-Only (GET) Endpoints
