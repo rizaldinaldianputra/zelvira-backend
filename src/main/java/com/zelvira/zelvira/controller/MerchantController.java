@@ -126,10 +126,10 @@ public class MerchantController {
     }
 
     @GetMapping("/{id}/members")
-    public ResponseEntity<ApiResponse<List<MerchantMember>>> getMembers(
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getMembers(
             @PathVariable Long id,
             @AuthenticationPrincipal CustomUserDetails user) {
-        return ResponseEntity.ok(ApiResponse.success(merchantService.getMembers(id, user.getId())));
+        return ResponseEntity.ok(ApiResponse.success(merchantService.getMembersDetailed(id, user.getId())));
     }
 
     @PostMapping("/{id}/members")
@@ -137,8 +137,41 @@ public class MerchantController {
             @PathVariable Long id,
             @AuthenticationPrincipal CustomUserDetails user,
             @RequestBody AddMemberRequest request) {
+        Long targetUserId = request.getUserId();
+        if (targetUserId == null) {
+            if (request.getEmail() == null || request.getEmail().isBlank()) {
+                throw new IllegalArgumentException("Email atau User ID wajib diisi.");
+            }
+            String cleanEmail = request.getEmail().trim().toLowerCase();
+            var existingOpt = userRepository.findByEmail(cleanEmail);
+            if (existingOpt.isPresent()) {
+                User existing = existingOpt.get();
+                Role merchantRole = roleRepository.findByName("ROLE_MERCHANT")
+                        .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_MERCHANT").build()));
+                if (existing.getRoles().stream().noneMatch(r -> "ROLE_MERCHANT".equals(r.getName()))) {
+                    existing.getRoles().add(merchantRole);
+                    userRepository.save(existing);
+                }
+                targetUserId = existing.getId();
+            } else {
+                if (request.getPassword() == null || request.getPassword().length() < 6) {
+                    throw new IllegalArgumentException("Password staff baru minimal 6 karakter.");
+                }
+                Role merchantRole = roleRepository.findByName("ROLE_MERCHANT")
+                        .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_MERCHANT").build()));
+                User created = userRepository.save(User.builder()
+                        .email(cleanEmail)
+                        .password(passwordEncoder.encode(request.getPassword()))
+                        .fullName(request.getFullName() != null && !request.getFullName().isBlank()
+                                ? request.getFullName().trim() : cleanEmail)
+                        .isActive(true)
+                        .roles(Set.of(merchantRole))
+                        .build());
+                targetUserId = created.getId();
+            }
+        }
         return ResponseEntity.ok(ApiResponse.success(
-                merchantService.addMember(id, user.getId(), request.getUserId(), request.getRole(), request.getMenuKeys())));
+                merchantService.addMember(id, user.getId(), targetUserId, request.getRole(), request.getMenuKeys())));
     }
 
     @DeleteMapping("/{id}/members/{targetUserId}")
@@ -271,6 +304,9 @@ public class MerchantController {
     @Data
     public static class AddMemberRequest {
         private Long userId;
+        private String fullName;
+        private String email;
+        private String password;
         private MerchantMember.Role role;
         private String menuKeys;
     }

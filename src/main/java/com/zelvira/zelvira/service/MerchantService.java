@@ -121,9 +121,22 @@ public class MerchantService {
         return merchantRepository.save(existing);
     }
 
-    public List<MerchantMember> getMembers(Long merchantId, Long userId) {
+    public List<java.util.Map<String, Object>> getMembersDetailed(Long merchantId, Long userId) {
         requireMember(merchantId, userId);
-        return memberRepository.findByMerchantIdAndIsActiveTrue(merchantId);
+        return memberRepository.findByMerchantIdAndIsActiveTrue(merchantId).stream().map(m -> {
+            java.util.Map<String, Object> row = new java.util.HashMap<>();
+            row.put("id", m.getId());
+            row.put("merchantId", m.getMerchantId());
+            row.put("userId", m.getUserId());
+            row.put("role", m.getRole());
+            row.put("menuKeys", m.getMenuKeys());
+            row.put("isActive", m.getIsActive());
+            userRepository.findById(m.getUserId()).ifPresent(u -> {
+                row.put("fullName", u.getFullName() != null ? u.getFullName() : u.getEmail());
+                row.put("email", u.getEmail());
+            });
+            return row;
+        }).toList();
     }
 
     @Transactional
