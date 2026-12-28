@@ -1,5 +1,5 @@
-# Use Maven image with OpenJDK 21 for building the application
-FROM maven:3.9.6-eclipse-temurin-21-alpine AS build
+# Use Maven image with OpenJDK 25 for building the application
+FROM maven:3.9.11-eclipse-temurin-25-alpine AS build
 WORKDIR /app
 
 # Copy settings.xml for Maven mirror
@@ -17,8 +17,8 @@ RUN mvn clean package -B -DskipTests -s /root/.m2/settings.xml \
     -Dmaven.wagon.http.retryHandler.count=3 \
     -Dmaven.wagon.http.pool=false
 
-# Use OpenJDK 21 for running the application
-FROM eclipse-temurin:21-jre-alpine
+# Use OpenJDK 25 for running the application
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 # Copy the built jar file from the build stage
