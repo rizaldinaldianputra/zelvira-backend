@@ -1,19 +1,24 @@
 package com.zelvira.zelvira.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zelvira.zelvira.dto.ApiResponse;
 import com.zelvira.zelvira.entity.*;
 import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.ProductRepository;
+import com.zelvira.zelvira.service.FileStorageService;
 import com.zelvira.zelvira.service.MerchantService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 @RestController
@@ -24,6 +29,8 @@ public class MerchantController {
     private final MerchantService merchantService;
     private final MerchantRepository merchantRepository;
     private final ProductRepository productRepository;
+    private final FileStorageService storageService;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/slug/{slug}")
     public ResponseEntity<ApiResponse<Merchant>> getPublicBySlug(@PathVariable String slug) {
@@ -42,11 +49,26 @@ public class MerchantController {
                 productRepository.findByMerchantId(id, PageRequest.of(page, size))));
     }
 
-    @PostMapping("/register")
+    @PostMapping(value = "/register", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<Merchant>> register(
             @AuthenticationPrincipal User user,
-            @RequestBody RegisterMerchantRequest request) {
-        Merchant saved = merchantService.registerMerchant(user.getId(), request.getMerchant(), request.getDocuments());
+            @RequestPart("merchant") String merchantJson,
+            @RequestPart(value = "ktp", required = false) MultipartFile ktp,
+            @RequestPart(value = "npwp", required = false) MultipartFile npwp,
+            @RequestPart(value = "nib", required = false) MultipartFile nib) throws Exception {
+        Merchant merchant = objectMapper.readValue(merchantJson, Merchant.class);
+        List<MerchantDocument> docs = new ArrayList<>();
+        if (ktp != null && !ktp.isEmpty()) {
+            docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.KTP_OWNER).fileUrl(storageService.store(ktp)).build());
+        }
+        if (npwp != null && !npwp.isEmpty()) {
+            docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.NPWP).fileUrl(storageService.store(npwp)).build());
+        }
+        if (nib != null && !nib.isEmpty()) {
+            docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.SIUP_NIB).fileUrl(storageService.store(nib)).build());
+        }
+        Long ownerId = user != null ? user.getId() : 0L;
+        Merchant saved = merchantService.registerMerchant(ownerId, merchant, docs);
         return ResponseEntity.ok(ApiResponse.success(saved));
     }
 
