@@ -1,7 +1,10 @@
 package com.zelvira.zelvira.controller;
 
+import com.zelvira.zelvira.entity.Order;
 import com.zelvira.zelvira.entity.User;
+import com.zelvira.zelvira.repository.OrderRepository;
 import com.zelvira.zelvira.repository.UserRepository;
+import com.zelvira.zelvira.service.MerchantContextService;
 import com.zelvira.zelvira.service.OrderWorkflowService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -17,10 +20,15 @@ public class OrderWorkflowController {
 
     private final OrderWorkflowService workflowService;
     private final UserRepository userRepository;
+    private final OrderRepository orderRepository;
+    private final MerchantContextService merchantContextService;
 
-    public OrderWorkflowController(OrderWorkflowService workflowService, UserRepository userRepository) {
+    public OrderWorkflowController(OrderWorkflowService workflowService, UserRepository userRepository,
+            OrderRepository orderRepository, MerchantContextService merchantContextService) {
         this.workflowService = workflowService;
         this.userRepository = userRepository;
+        this.orderRepository = orderRepository;
+        this.merchantContextService = merchantContextService;
     }
 
     @GetMapping("/admin")
@@ -39,7 +47,27 @@ public class OrderWorkflowController {
         groups.add("SHIPPING");
         groups.add("CUSTOMER_SERVICE");
 
-        return ResponseEntity.ok(workflowService.getTasksByGroups(groups));
+        List<Map<String, Object>> tasks = workflowService.getTasksByGroups(groups);
+        if (!merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (merchantIds.isEmpty()) {
+                return ResponseEntity.ok(new ArrayList<>());
+            }
+            tasks = tasks.stream().filter(task -> {
+                Object orderIdObj = task.get("orderId");
+                if (orderIdObj == null) return false;
+                try {
+                    Long orderId = Long.valueOf(String.valueOf(orderIdObj));
+                    return orderRepository.findById(orderId)
+                            .map(Order::getMerchantId)
+                            .map(merchantIds::contains)
+                            .orElse(false);
+                } catch (Exception e) {
+                    return false;
+                }
+            }).toList();
+        }
+        return ResponseEntity.ok(tasks);
     }
 
     @GetMapping("/user")

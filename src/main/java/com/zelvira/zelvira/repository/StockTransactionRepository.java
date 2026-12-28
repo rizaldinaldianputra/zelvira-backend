@@ -19,6 +19,11 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
     Page<StockTransaction> findByVariantSkuContainingIgnoreCaseOrVariantProductNameContainingIgnoreCase(String sku,
             String productName, Pageable pageable);
 
+    Page<StockTransaction> findByMerchantIdOrderByCreatedAtDesc(Long merchantId, Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("SELECT st FROM StockTransaction st WHERE st.merchantId = :merchantId AND (LOWER(st.variant.sku) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(st.variant.product.name) LIKE LOWER(CONCAT('%', :query, '%'))) ORDER BY st.createdAt DESC")
+    Page<StockTransaction> searchByMerchant(Long merchantId, String query, Pageable pageable);
+
     boolean existsByVariantId(Long variantId);
 
     void deleteByVariantId(Long variantId);

@@ -16,17 +16,32 @@ public class VoucherService {
 
     private final VoucherRepository voucherRepository;
     private final UserVoucherRepository userVoucherRepository;
+    private final MerchantContextService merchantContextService;
 
-    public VoucherService(VoucherRepository voucherRepository, UserVoucherRepository userVoucherRepository) {
+    public VoucherService(VoucherRepository voucherRepository, UserVoucherRepository userVoucherRepository,
+            MerchantContextService merchantContextService) {
         this.voucherRepository = voucherRepository;
         this.userVoucherRepository = userVoucherRepository;
+        this.merchantContextService = merchantContextService;
     }
 
     public Page<Voucher> getAllVouchers(Pageable pageable) {
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (!merchantIds.isEmpty()) {
+                return voucherRepository.findByMerchantId(merchantIds.get(0), pageable);
+            }
+        }
         return voucherRepository.findAll(pageable);
     }
 
     public List<Voucher> getAllVouchers() {
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (!merchantIds.isEmpty()) {
+                return voucherRepository.findByMerchantId(merchantIds.get(0));
+            }
+        }
         return voucherRepository.findAll();
     }
 
@@ -39,6 +54,7 @@ public class VoucherService {
     }
 
     public Voucher createVoucher(Voucher voucher) {
+        voucher.setMerchantId(merchantContextService.resolveWriteMerchantId(voucher.getMerchantId()));
         if (voucher.getTargetMembership() == null || voucher.getTargetMembership().isEmpty()) {
             voucher.setTargetMembership("ALL");
         }
@@ -47,6 +63,7 @@ public class VoucherService {
 
     public Voucher updateVoucher(Long id, Voucher voucherDetails) {
         Voucher voucher = getVoucherById(id);
+        merchantContextService.assertOwnership(voucher.getMerchantId());
         voucher.setCode(voucherDetails.getCode());
         voucher.setDiscountAmount(voucherDetails.getDiscountAmount());
         voucher.setDiscountType(voucherDetails.getDiscountType() != null ? voucherDetails.getDiscountType() : "FIXED");
@@ -61,6 +78,8 @@ public class VoucherService {
     }
 
     public void deleteVoucher(Long id) {
+        Voucher voucher = getVoucherById(id);
+        merchantContextService.assertOwnership(voucher.getMerchantId());
         voucherRepository.deleteById(id);
     }
 

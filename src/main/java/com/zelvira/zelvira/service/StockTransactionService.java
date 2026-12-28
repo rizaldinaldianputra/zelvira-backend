@@ -99,6 +99,9 @@ public class StockTransactionService {
     }
 
     public Page<StockTransactionResponse> getHistoryByVariant(Long variantId, Pageable pageable) {
+        ProductVariant variant = variantRepository.findById(variantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
+        merchantContextService.assertOwnership(variant.getProduct() != null ? variant.getProduct().getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID);
         return transactionRepository.findByVariantIdOrderByCreatedAtDesc(variantId, pageable)
                 .map(this::mapToResponse);
     }
@@ -109,6 +112,19 @@ public class StockTransactionService {
     }
 
     public Page<StockTransactionResponse> searchHistory(String query, Pageable pageable) {
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (merchantIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            Long merchantId = merchantIds.get(0);
+            if (query == null || query.isEmpty()) {
+                return transactionRepository.findByMerchantIdOrderByCreatedAtDesc(merchantId, pageable)
+                        .map(this::mapToResponse);
+            }
+            return transactionRepository.searchByMerchant(merchantId, query, pageable)
+                    .map(this::mapToResponse);
+        }
         if (query == null || query.isEmpty()) {
             return transactionRepository.findAll(pageable).map(this::mapToResponse);
         }
@@ -120,6 +136,7 @@ public class StockTransactionService {
     public StockSummaryResponse getStockSummary(Long variantId) {
         ProductVariant variant = variantRepository.findById(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
+        merchantContextService.assertOwnership(variant.getProduct() != null ? variant.getProduct().getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID);
 
         Long totalIn = transactionRepository.getTotalInByVariantId(variantId);
         Long totalOut = transactionRepository.getTotalOutByVariantId(variantId);

@@ -19,18 +19,22 @@ public class FlashSaleService {
     private final FlashSaleItemRepository flashSaleItemRepository;
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final MerchantContextService merchantContextService;
 
     public FlashSaleService(FlashSaleRepository flashSaleRepository, FlashSaleItemRepository flashSaleItemRepository,
-            ProductRepository productRepository, ProductVariantRepository productVariantRepository) {
+            ProductRepository productRepository, ProductVariantRepository productVariantRepository,
+            MerchantContextService merchantContextService) {
         this.flashSaleRepository = flashSaleRepository;
         this.flashSaleItemRepository = flashSaleItemRepository;
         this.productRepository = productRepository;
         this.productVariantRepository = productVariantRepository;
+        this.merchantContextService = merchantContextService;
     }
 
     @Transactional
     public FlashSaleResponse createFlashSale(FlashSaleRequest request) {
         FlashSale flashSale = FlashSale.builder()
+                .merchantId(merchantContextService.resolveWriteMerchantId(null))
                 .name(request.getName())
                 .platform(request.getPlatform() != null ? request.getPlatform() : "WEB")
                 .bannerUrl(request.getBannerUrl())
@@ -52,12 +56,28 @@ public class FlashSaleService {
     }
 
     public List<FlashSaleResponse> getAllFlashSales() {
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (!merchantIds.isEmpty()) {
+                return flashSaleRepository.findByMerchantId(merchantIds.get(0)).stream()
+                        .map(this::mapToResponse)
+                        .collect(Collectors.toList());
+            }
+        }
         return flashSaleRepository.findAll().stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
     public List<FlashSaleResponse> getAllFlashSalesByPlatform(String platform) {
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (!merchantIds.isEmpty()) {
+                return flashSaleRepository.findByMerchantIdAndPlatformOrderByCreatedAtDesc(merchantIds.get(0), platform).stream()
+                        .map(this::mapToResponse)
+                        .collect(Collectors.toList());
+            }
+        }
         return flashSaleRepository.findByPlatformOrderByCreatedAtDesc(platform).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
@@ -85,6 +105,7 @@ public class FlashSaleService {
     public FlashSaleResponse updateFlashSale(Long id, FlashSaleRequest request) {
         FlashSale flashSale = flashSaleRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Flash sale not found with id: " + id));
+        merchantContextService.assertOwnership(flashSale.getMerchantId());
 
         flashSale.setName(request.getName());
         if (request.getPlatform() != null)
@@ -110,9 +131,9 @@ public class FlashSaleService {
 
     @Transactional
     public void deleteFlashSale(Long id) {
-        if (!flashSaleRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Flash sale not found with id: " + id);
-        }
+        FlashSale flashSale = flashSaleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Flash sale not found with id: " + id));
+        merchantContextService.assertOwnership(flashSale.getMerchantId());
         flashSaleRepository.deleteById(id);
     }
 

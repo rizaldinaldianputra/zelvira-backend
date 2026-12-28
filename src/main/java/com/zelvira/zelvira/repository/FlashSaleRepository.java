@@ -16,4 +16,8 @@ public interface FlashSaleRepository extends JpaRepository<FlashSale, Long> {
 
     @Query("SELECT f FROM FlashSale f WHERE f.platform = :platform AND f.isActive = true AND f.endTime >= :now")
     List<FlashSale> findActiveFlashSalesByPlatform(String platform, LocalDateTime now);
+
+    List<FlashSale> findByMerchantId(Long merchantId);
+
+    List<FlashSale> findByMerchantIdAndPlatformOrderByCreatedAtDesc(Long merchantId, String platform);
 }
