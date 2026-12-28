@@ -34,6 +34,7 @@ public class ProductService {
     private final StockTransactionRepository transactionRepository;
     private final com.zelvira.zelvira.repository.CartItemRepository cartItemRepository;
     private final com.zelvira.zelvira.repository.ReviewRepository reviewRepository;
+    private final MerchantContextService merchantContextService;
 
     private final List<MarketplaceService> marketplaceServices;
 
@@ -44,6 +45,7 @@ public class ProductService {
             ProductImageRepository imageRepository, StockTransactionRepository transactionRepository,
             com.zelvira.zelvira.repository.CartItemRepository cartItemRepository,
             com.zelvira.zelvira.repository.ReviewRepository reviewRepository,
+            MerchantContextService merchantContextService,
             List<MarketplaceService> marketplaceServices) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
@@ -51,6 +53,7 @@ public class ProductService {
         this.transactionRepository = transactionRepository;
         this.cartItemRepository = cartItemRepository;
         this.reviewRepository = reviewRepository;
+        this.merchantContextService = merchantContextService;
         this.marketplaceServices = marketplaceServices;
     }
 
@@ -79,6 +82,7 @@ public class ProductService {
         }
 
         Product product = Product.builder()
+                .merchantId(merchantContextService.resolveWriteMerchantId(null))
                 .name(request.getName())
                 .slug(slug)
                 .sku(masterSku)
@@ -210,6 +214,7 @@ public class ProductService {
     public ProductResponse updateProduct(Long id, ProductRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
+        merchantContextService.assertOwnership(product.getMerchantId());
 
         product.setName(request.getName());
         product.setDescription(request.getDescription());
@@ -438,6 +443,7 @@ public class ProductService {
     public void deleteProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
+        merchantContextService.assertOwnership(product.getMerchantId());
         productRepository.delete(product);
     }
 

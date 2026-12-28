@@ -23,6 +23,9 @@ public class FlashSale {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 

@@ -1,9 +1,15 @@
 package com.zelvira.zelvira.security;
 
+import com.zelvira.zelvira.entity.Merchant;
+import com.zelvira.zelvira.entity.MerchantMember;
+import com.zelvira.zelvira.entity.MerchantWallet;
 import com.zelvira.zelvira.entity.Role;
 import com.zelvira.zelvira.entity.SeoConfig;
 import com.zelvira.zelvira.entity.User;
 import com.zelvira.zelvira.repository.LocationRepository;
+import com.zelvira.zelvira.repository.MerchantMemberRepository;
+import com.zelvira.zelvira.repository.MerchantRepository;
+import com.zelvira.zelvira.repository.MerchantWalletRepository;
 import com.zelvira.zelvira.repository.RoleRepository;
 import com.zelvira.zelvira.repository.SeoConfigRepository;
 import com.zelvira.zelvira.repository.UserRepository;
@@ -11,11 +17,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
 
@@ -27,6 +35,10 @@ public class DataInitializer implements CommandLineRunner {
     private final RoleRepository roleRepository;
     private final SeoConfigRepository seoConfigRepository;
     private final LocationRepository locationRepository;
+    private final MerchantRepository merchantRepository;
+    private final MerchantMemberRepository merchantMemberRepository;
+    private final MerchantWalletRepository merchantWalletRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final PasswordEncoder passwordEncoder;
     private final DataSource dataSource;
 
@@ -34,12 +46,20 @@ public class DataInitializer implements CommandLineRunner {
             RoleRepository roleRepository,
             SeoConfigRepository seoConfigRepository,
             LocationRepository locationRepository,
+            MerchantRepository merchantRepository,
+            MerchantMemberRepository merchantMemberRepository,
+            MerchantWalletRepository merchantWalletRepository,
+            JdbcTemplate jdbcTemplate,
             PasswordEncoder passwordEncoder,
             DataSource dataSource) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.seoConfigRepository = seoConfigRepository;
         this.locationRepository = locationRepository;
+        this.merchantRepository = merchantRepository;
+        this.merchantMemberRepository = merchantMemberRepository;
+        this.merchantWalletRepository = merchantWalletRepository;
+        this.jdbcTemplate = jdbcTemplate;
         this.passwordEncoder = passwordEncoder;
         this.dataSource = dataSource;
     }
@@ -92,6 +112,60 @@ public class DataInitializer implements CommandLineRunner {
 
         // 4. Seed Locations if empty
         seedLocationsIfEmpty();
+
+        // 5. Seed Official Merchant (id = 1, Zelvira Admin) & backfill null merchant_id
+        seedOfficialMerchant();
+    }
+
+    private void seedOfficialMerchant() {
+        try {
+            User admin = userRepository.findByEmail("admin@zelvira.com").orElse(null);
+            if (admin == null) return;
+
+            Merchant official = merchantRepository.findByCode("ZELVIRA-OFFICIAL")
+                    .or(() -> merchantRepository.findById(1L))
+                    .orElseGet(() -> {
+                        Merchant m = merchantRepository.save(Merchant.builder()
+                                .name("Zelvira Official")
+                                .slug("zelvira-official")
+                                .code("ZELVIRA-OFFICIAL")
+                                .description("Official Store - Zelvira Admin")
+                                .status(Merchant.Status.ACTIVE)
+                                .ownerUserId(admin.getId())
+                                .commissionRate(BigDecimal.ZERO)
+                                .build());
+                        log.info("Created official merchant: {} (id={})", m.getName(), m.getId());
+                        return m;
+                    });
+
+            if (!merchantMemberRepository.existsByMerchantIdAndUserIdAndIsActiveTrue(official.getId(), admin.getId())) {
+                merchantMemberRepository.save(MerchantMember.builder()
+                        .merchantId(official.getId())
+                        .userId(admin.getId())
+                        .role(MerchantMember.Role.OWNER)
+                        .isActive(true)
+                        .invitedBy(admin.getId())
+                        .build());
+            }
+
+            if (merchantWalletRepository.findByMerchantId(official.getId()).isEmpty()) {
+                merchantWalletRepository.save(MerchantWallet.builder()
+                        .merchantId(official.getId())
+                        .build());
+            }
+
+            Long officialId = official.getId();
+            String[] tables = {"products", "orders", "cart_items", "stock_transaction", "vouchers", "flash_sales", "social_accounts", "social_posts"};
+            for (String table : tables) {
+                try {
+                    jdbcTemplate.update("UPDATE " + table + " SET merchant_id = ? WHERE merchant_id IS NULL", officialId);
+                } catch (Exception ignored) {
+                    // Table may not exist yet or have a different physical name
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not seed official merchant: {}", e.getMessage());
+        }
     }
 
     private Role createRoleIfNotFound(String name) {

@@ -24,11 +24,14 @@ public class StockTransactionService {
 
     private final StockTransactionRepository transactionRepository;
     private final ProductVariantRepository variantRepository;
+    private final MerchantContextService merchantContextService;
 
     public StockTransactionService(StockTransactionRepository transactionRepository,
-            ProductVariantRepository variantRepository) {
+            ProductVariantRepository variantRepository,
+            MerchantContextService merchantContextService) {
         this.transactionRepository = transactionRepository;
         this.variantRepository = variantRepository;
+        this.merchantContextService = merchantContextService;
     }
 
     private String getCurrentUser() {
@@ -45,12 +48,16 @@ public class StockTransactionService {
                 .orElseThrow(
                         () -> new ResourceNotFoundException("Variant not found with id: " + request.getVariantId()));
 
+        Long merchantId = variant.getProduct() != null ? variant.getProduct().getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        merchantContextService.assertOwnership(merchantId);
+
         int oldStock = variant.getStock() != null ? variant.getStock() : 0;
         int qty = request.getQuantity();
         variant.setStock(oldStock + qty);
         variantRepository.save(variant);
 
         StockTransaction transaction = StockTransaction.builder()
+                .merchantId(merchantId != null ? merchantId : MerchantContextService.OFFICIAL_MERCHANT_ID)
                 .variant(variant)
                 .quantity(qty)
                 .type("ADDITION")
@@ -68,6 +75,9 @@ public class StockTransactionService {
                 .orElseThrow(
                         () -> new ResourceNotFoundException("Variant not found with id: " + request.getVariantId()));
 
+        Long merchantId = variant.getProduct() != null ? variant.getProduct().getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        merchantContextService.assertOwnership(merchantId);
+
         int oldStock = variant.getStock() != null ? variant.getStock() : 0;
         int newTotal = request.getQuantity();
         int diff = newTotal - oldStock;
@@ -76,6 +86,7 @@ public class StockTransactionService {
         variantRepository.save(variant);
 
         StockTransaction transaction = StockTransaction.builder()
+                .merchantId(merchantId != null ? merchantId : MerchantContextService.OFFICIAL_MERCHANT_ID)
                 .variant(variant)
                 .quantity(diff)
                 .type("ADJUSTMENT")

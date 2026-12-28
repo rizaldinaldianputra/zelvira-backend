@@ -4,6 +4,7 @@ import com.zelvira.zelvira.dto.ApiResponse;
 import com.zelvira.zelvira.dto.OrderResponse;
 import com.zelvira.zelvira.entity.Order;
 import com.zelvira.zelvira.security.CustomUserDetails;
+import com.zelvira.zelvira.service.MerchantContextService;
 import com.zelvira.zelvira.service.OrderService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,9 +23,11 @@ public class OrderController {
     private static final Set<String> CUSTOMER_ALLOWED_STATUSES = Set.of("CANCELLED", "COMPLETED");
 
     private final OrderService orderService;
+    private final MerchantContextService merchantContextService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, MerchantContextService merchantContextService) {
         this.orderService = orderService;
+        this.merchantContextService = merchantContextService;
     }
 
     private boolean isStaffOrAdmin(CustomUserDetails userDetails) {
@@ -45,6 +48,13 @@ public class OrderController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         if (isStaffOrAdmin(userDetails)) {
             return ResponseEntity.ok(orderService.mapToResponseList(orderService.getAllOrders()));
+        }
+        List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+        if (!merchantIds.isEmpty()) {
+            List<Order> merchantOrders = orderService.getAllOrders().stream()
+                    .filter(o -> o.getMerchantId() != null && merchantIds.contains(o.getMerchantId()))
+                    .toList();
+            return ResponseEntity.ok(orderService.mapToResponseList(merchantOrders));
         }
         return ResponseEntity.ok(orderService.mapToResponseList(orderService.getOrdersByUserId(userDetails.getId())));
     }
@@ -131,7 +141,9 @@ public class OrderController {
         }
 
         Order order = orderService.getOrderById(id);
-        if (!isStaffOrAdmin(userDetails)) {
+        boolean isMerchantOwner = order.getMerchantId() != null
+                && merchantContextService.getCurrentMerchantIds().contains(order.getMerchantId());
+        if (!isStaffOrAdmin(userDetails) && !isMerchantOwner) {
             if (order.getUserId() == null || !order.getUserId().equals(userDetails.getId())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Akses ditolak untuk pesanan ini");
             }

@@ -22,6 +22,9 @@ public class SocialPost {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @Column(name = "product_id")
     private Long productId;
 
