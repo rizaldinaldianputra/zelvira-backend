@@ -13,6 +13,10 @@ import java.math.BigDecimal;
 @Builder
 public class CartItemResponse {
     private Long id;
+    private Long merchantId;
+    private String merchantName;
+    private String merchantSlug;
+    private String merchantCity;
     private Long productId;
     private String productName;
     private Long productVariantId;

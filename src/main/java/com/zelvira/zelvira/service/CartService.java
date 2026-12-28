@@ -8,6 +8,7 @@ import com.zelvira.zelvira.entity.ProductVariant;
 import com.zelvira.zelvira.entity.User;
 import com.zelvira.zelvira.exception.ResourceNotFoundException;
 import com.zelvira.zelvira.repository.CartItemRepository;
+import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.ProductImageRepository;
 import com.zelvira.zelvira.repository.ProductVariantRepository;
 import org.springframework.stereotype.Service;
@@ -22,13 +23,16 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ProductImageRepository productImageRepository;
+    private final MerchantRepository merchantRepository;
 
     public CartService(CartItemRepository cartItemRepository,
             ProductVariantRepository productVariantRepository,
-            ProductImageRepository productImageRepository) {
+            ProductImageRepository productImageRepository,
+            MerchantRepository merchantRepository) {
         this.cartItemRepository = cartItemRepository;
         this.productVariantRepository = productVariantRepository;
         this.productImageRepository = productImageRepository;
+        this.merchantRepository = merchantRepository;
     }
 
     public List<CartItemResponse> getCart(User user) {
@@ -66,8 +70,12 @@ public class CartService {
             existingCartItem.setQuantity(newTotalQty);
             return mapToResponse(cartItemRepository.save(existingCartItem));
         } else {
+            Long merchantId = variant.getProduct() != null && variant.getProduct().getMerchantId() != null
+                    ? variant.getProduct().getMerchantId()
+                    : MerchantContextService.OFFICIAL_MERCHANT_ID;
             CartItem cartItem = CartItem.builder()
                     .user(user)
+                    .merchantId(merchantId)
                     .productVariant(variant)
                     .quantity(request.getQuantity())
                     .build();
@@ -112,9 +120,15 @@ public class CartService {
 
     private CartItemResponse mapToResponse(CartItem cartItem) {
         ProductVariant variant = cartItem.getProductVariant();
+        Long mId = cartItem.getMerchantId() != null
+                ? cartItem.getMerchantId()
+                : (variant.getProduct() != null && variant.getProduct().getMerchantId() != null
+                        ? variant.getProduct().getMerchantId()
+                        : MerchantContextService.OFFICIAL_MERCHANT_ID);
 
         CartItemResponse response = CartItemResponse.builder()
                 .id(cartItem.getId())
+                .merchantId(mId)
                 .productId(variant.getProduct().getId())
                 .productName(variant.getProduct().getName())
                 .productVariantId(variant.getId())
@@ -126,6 +140,12 @@ public class CartService {
                 .quantity(cartItem.getQuantity())
                 .stock(variant.getStock() != null ? variant.getStock() : 0)
                 .build();
+
+        merchantRepository.findById(mId).ifPresent(m -> {
+            response.setMerchantName(m.getName());
+            response.setMerchantSlug(m.getSlug());
+            response.setMerchantCity(m.getCityName());
+        });
 
         // Get image - try variant image first, then product thumbnail, then image repository
         if (variant.getImageUrl() != null && !variant.getImageUrl().isBlank()) {
