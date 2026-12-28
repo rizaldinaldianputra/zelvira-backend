@@ -23,6 +23,7 @@ import java.util.Map;
 public class SupplierService {
 
     private final SupplierRepository supplierRepository;
+    private final MerchantContextService merchantContextService;
 
     @Transactional
     public SupplierResponse createSupplier(SupplierRequest request) {
@@ -37,6 +38,7 @@ public class SupplierService {
         }
 
         Supplier supplier = Supplier.builder()
+                .merchantId(merchantContextService.resolveWriteMerchantId(null))
                 .code(code)
                 .name(request.getName().trim())
                 .picName(request.getPicName())
@@ -66,6 +68,7 @@ public class SupplierService {
         Pageable pageable = PageRequest.of(page, size, sort);
 
         Page<Supplier> supplierPage = supplierRepository.searchSuppliers(
+                merchantContextService.resolveFilterMerchantId(null),
                 (search != null && !search.isBlank()) ? search.trim() : null,
                 isActive,
                 pageable);
@@ -77,6 +80,7 @@ public class SupplierService {
     public SupplierResponse getSupplierById(Long id) {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Supplier tidak ditemukan dengan id: " + id));
+        merchantContextService.assertOwnership(supplier.getMerchantId());
         return mapToResponse(supplier);
     }
 
@@ -84,6 +88,7 @@ public class SupplierService {
     public SupplierResponse updateSupplier(Long id, SupplierRequest request) {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Supplier tidak ditemukan dengan id: " + id));
+        merchantContextService.assertOwnership(supplier.getMerchantId());
 
         if (request.getCode() != null && !request.getCode().isBlank()) {
             String newCode = request.getCode().trim().toUpperCase();
@@ -121,6 +126,7 @@ public class SupplierService {
     public void deleteSupplier(Long id) {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Supplier tidak ditemukan dengan id: " + id));
+        merchantContextService.assertOwnership(supplier.getMerchantId());
         supplierRepository.delete(supplier);
         log.info("Deleted supplier id: {}", id);
     }

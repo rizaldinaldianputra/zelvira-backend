@@ -37,6 +37,7 @@ public class GoodsReceiptService {
     private final ProductVariantRepository productVariantRepository;
     private final StockTransactionRepository stockTransactionRepository;
     private final ProcurementWorkflowService procurementWorkflowService;
+    private final MerchantContextService merchantContextService;
 
     private String getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -74,6 +75,7 @@ public class GoodsReceiptService {
         String currentUser = getCurrentUser();
 
         GoodsReceipt receipt = GoodsReceipt.builder()
+                .merchantId(merchantContextService.resolveWriteMerchantId(null))
                 .receiptNumber(receiptNumber)
                 .purchaseOrder(purchaseOrder)
                 .supplier(supplier)
@@ -164,6 +166,7 @@ public class GoodsReceiptService {
         Pageable pageable = PageRequest.of(page, size, sort);
 
         Page<GoodsReceipt> receiptPage = goodsReceiptRepository.searchGoodsReceipts(
+                merchantContextService.resolveFilterMerchantId(null),
                 (query != null && !query.isBlank()) ? query.trim() : null,
                 supplierId,
                 poId,
@@ -178,6 +181,7 @@ public class GoodsReceiptService {
     public GoodsReceiptResponse getGoodsReceiptById(Long id) {
         GoodsReceipt receipt = goodsReceiptRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Goods Receipt tidak ditemukan dengan id: " + id));
+        merchantContextService.assertOwnership(receipt.getMerchantId());
         return mapToResponse(receipt);
     }
 

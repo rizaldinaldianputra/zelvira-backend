@@ -25,6 +25,9 @@ public class PurchaseOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @Column(name = "po_number", nullable = false, unique = true, length = 60)
     private String poNumber;
 

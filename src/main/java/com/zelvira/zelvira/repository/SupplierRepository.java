@@ -18,6 +18,7 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long> {
         boolean existsByCodeAndIdNot(String code, Long id);
 
         @Query("SELECT s FROM Supplier s WHERE " +
+                        "(:merchantId IS NULL OR s.merchantId = :merchantId) AND " +
                         "(:query IS NULL OR :query = '' OR " +
                         "LOWER(s.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
                         "LOWER(s.code) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
@@ -26,6 +27,7 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long> {
                         "LOWER(s.city) LIKE LOWER(CONCAT('%', :query, '%'))) AND " +
                         "(:isActive IS NULL OR s.isActive = :isActive)")
         Page<Supplier> searchSuppliers(
+                        @Param("merchantId") Long merchantId,
                         @Param("query") String query,
                         @Param("isActive") Boolean isActive,
                         Pageable pageable);

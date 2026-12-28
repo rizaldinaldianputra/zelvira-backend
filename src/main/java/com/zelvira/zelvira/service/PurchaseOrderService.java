@@ -42,6 +42,7 @@ public class PurchaseOrderService {
     private final SupplierRepository supplierRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ProcurementWorkflowService procurementWorkflowService;
+    private final MerchantContextService merchantContextService;
 
     private String getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -67,6 +68,7 @@ public class PurchaseOrderService {
         }
 
         PurchaseOrder po = PurchaseOrder.builder()
+                .merchantId(merchantContextService.resolveWriteMerchantId(null))
                 .poNumber(poNumber)
                 .supplier(supplier)
                 .orderDate(request.getOrderDate() != null ? request.getOrderDate() : LocalDate.now())
@@ -139,6 +141,7 @@ public class PurchaseOrderService {
         Pageable pageable = PageRequest.of(page, size, sort);
 
         Page<PurchaseOrder> poPage = purchaseOrderRepository.searchPurchaseOrders(
+                merchantContextService.resolveFilterMerchantId(null),
                 (query != null && !query.isBlank()) ? query.trim() : null,
                 supplierId,
                 (status != null && !status.isBlank()) ? status.trim().toUpperCase() : null,
@@ -153,6 +156,7 @@ public class PurchaseOrderService {
     public PurchaseOrderResponse getPurchaseOrderById(Long id) {
         PurchaseOrder po = purchaseOrderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Order tidak ditemukan dengan id: " + id));
+        merchantContextService.assertOwnership(po.getMerchantId());
         return mapToResponse(po);
     }
 
@@ -259,6 +263,7 @@ public class PurchaseOrderService {
     public void deletePurchaseOrder(Long id) {
         PurchaseOrder po = purchaseOrderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Order tidak ditemukan dengan id: " + id));
+        merchantContextService.assertOwnership(po.getMerchantId());
 
         boolean hasReceivedItems = po.getItems().stream().anyMatch(i -> i.getReceivedQuantity() > 0);
         if (hasReceivedItems) {

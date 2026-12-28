@@ -20,6 +20,7 @@ public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, Long
        List<GoodsReceipt> findByPurchaseOrderId(Long purchaseOrderId);
 
        @Query("SELECT gr FROM GoodsReceipt gr WHERE " +
+                     "(:merchantId IS NULL OR gr.merchantId = :merchantId) AND " +
                      "(:query IS NULL OR :query = '' OR " +
                      "LOWER(gr.receiptNumber) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
                      "LOWER(gr.doNumber) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
@@ -31,6 +32,7 @@ public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, Long
                      "(:startDate IS NULL OR gr.receiptDate >= :startDate) AND " +
                      "(:endDate IS NULL OR gr.receiptDate <= :endDate)")
        Page<GoodsReceipt> searchGoodsReceipts(
+                     @Param("merchantId") Long merchantId,
                      @Param("query") String query,
                      @Param("supplierId") Long supplierId,
                      @Param("poId") Long poId,

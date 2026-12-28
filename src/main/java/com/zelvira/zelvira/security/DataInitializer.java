@@ -155,7 +155,7 @@ public class DataInitializer implements CommandLineRunner {
             }
 
             Long officialId = official.getId();
-            String[] tables = {"products", "orders", "cart_items", "stock_transaction", "vouchers", "flash_sales", "social_accounts", "social_posts"};
+            String[] tables = {"products", "orders", "cart_items", "stock_transaction", "vouchers", "flash_sales", "social_accounts", "social_posts", "purchase_orders", "goods_receipts", "suppliers", "chat_rooms"};
             for (String table : tables) {
                 try {
                     jdbcTemplate.update("UPDATE " + table + " SET merchant_id = ? WHERE merchant_id IS NULL", officialId);

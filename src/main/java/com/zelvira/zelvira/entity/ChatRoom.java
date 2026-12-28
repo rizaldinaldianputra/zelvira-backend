@@ -22,6 +22,9 @@ public class ChatRoom {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     // We can use a unique string identifier, e.g., combining user IDs or order ID
     @Column(unique = true, nullable = false)
     private String roomId;

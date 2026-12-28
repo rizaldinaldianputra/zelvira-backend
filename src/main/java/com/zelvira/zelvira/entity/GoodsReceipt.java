@@ -24,6 +24,9 @@ public class GoodsReceipt {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "merchant_id")
+    private Long merchantId;
+
     @Column(name = "receipt_number", nullable = false, unique = true, length = 60)
     private String receiptNumber;
 

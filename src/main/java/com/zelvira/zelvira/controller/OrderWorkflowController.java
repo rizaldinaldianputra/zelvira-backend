@@ -55,6 +55,9 @@ public class OrderWorkflowController {
             }
             tasks = tasks.stream().filter(task -> {
                 Object orderIdObj = task.get("orderId");
+                if (orderIdObj == null && task.get("variables") instanceof Map<?, ?> vars) {
+                    orderIdObj = vars.get("orderId");
+                }
                 if (orderIdObj == null) return false;
                 try {
                     Long orderId = Long.valueOf(String.valueOf(orderIdObj));
