@@ -5,6 +5,8 @@ import com.zelvira.zelvira.dto.ApiResponse;
 import com.zelvira.zelvira.entity.*;
 import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.ProductRepository;
+import com.zelvira.zelvira.repository.RoleRepository;
+import com.zelvira.zelvira.repository.UserRepository;
 import com.zelvira.zelvira.security.CustomUserDetails;
 import com.zelvira.zelvira.service.FileStorageService;
 import com.zelvira.zelvira.service.MerchantService;
@@ -15,12 +17,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/merchants")
@@ -30,6 +34,9 @@ public class MerchantController {
     private final MerchantService merchantService;
     private final MerchantRepository merchantRepository;
     private final ProductRepository productRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
     private final FileStorageService storageService;
     private final ObjectMapper objectMapper;
 
@@ -54,10 +61,36 @@ public class MerchantController {
     public ResponseEntity<ApiResponse<Merchant>> register(
             @AuthenticationPrincipal CustomUserDetails user,
             @RequestPart("merchant") String merchantJson,
+            @RequestPart(value = "email", required = false) String email,
+            @RequestPart(value = "password", required = false) String password,
             @RequestPart(value = "ktp", required = false) MultipartFile ktp,
             @RequestPart(value = "npwp", required = false) MultipartFile npwp,
             @RequestPart(value = "nib", required = false) MultipartFile nib) throws Exception {
         Merchant merchant = objectMapper.readValue(merchantJson, Merchant.class);
+        Long ownerId;
+        if (user != null) {
+            ownerId = user.getId();
+        } else {
+            if (email == null || email.isBlank() || password == null || password.length() < 6) {
+                throw new IllegalArgumentException("Email dan password (minimal 6 karakter) wajib diisi.");
+            }
+            String cleanEmail = email.trim().toLowerCase();
+            if (userRepository.findByEmail(cleanEmail).isPresent()) {
+                throw new IllegalStateException("Email sudah terdaftar. Silakan login atau gunakan email lain.");
+            }
+            Role userRole = roleRepository.findByName("ROLE_USER")
+                    .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_USER").build()));
+            User newUser = User.builder()
+                    .email(cleanEmail)
+                    .password(passwordEncoder.encode(password))
+                    .fullName(merchant.getPicName() != null ? merchant.getPicName() : merchant.getName())
+                    .phoneNumber(merchant.getPicPhone())
+                    .isActive(true)
+                    .roles(Set.of(userRole))
+                    .build();
+            ownerId = userRepository.save(newUser).getId();
+        }
+
         List<MerchantDocument> docs = new ArrayList<>();
         if (ktp != null && !ktp.isEmpty()) {
             docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.KTP_OWNER).fileUrl(storageService.store(ktp)).build());
@@ -68,7 +101,6 @@ public class MerchantController {
         if (nib != null && !nib.isEmpty()) {
             docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.SIUP_NIB).fileUrl(storageService.store(nib)).build());
         }
-        Long ownerId = user != null ? user.getId() : 0L;
         Merchant saved = merchantService.registerMerchant(ownerId, merchant, docs);
         return ResponseEntity.ok(ApiResponse.success(saved));
     }
