@@ -72,11 +72,15 @@ public class ProductService {
             slug = slug + "-" + UUID.randomUUID().toString().substring(0, 5);
         }
 
+        Long writeMerchantId = merchantContextService.resolveWriteMerchantId(null);
         String masterSku = request.getSku();
         if (masterSku == null || masterSku.trim().isEmpty()) {
-            masterSku = "SKU-" + slug.toUpperCase();
+            masterSku = "SKU-M" + writeMerchantId + "-" + slug.toUpperCase();
         } else {
             masterSku = masterSku.trim().toUpperCase();
+        }
+        if (productRepository.findBySku(masterSku).isPresent()) {
+            masterSku = masterSku + "-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
         }
 
         String thumbnail = request.getThumbnailUrl();
@@ -85,7 +89,7 @@ public class ProductService {
         }
 
         Product product = Product.builder()
-                .merchantId(merchantContextService.resolveWriteMerchantId(null))
+                .merchantId(writeMerchantId)
                 .name(request.getName())
                 .slug(slug)
                 .sku(masterSku)
@@ -114,6 +118,11 @@ public class ProductService {
                     String sizePart = vReq.getSize() != null && !vReq.getSize().isBlank() ? vReq.getSize().trim()
                             .substring(0, Math.min(3, vReq.getSize().trim().length())).toUpperCase() : "ALL";
                     variantSku = masterSku + "-" + colorPart + "-" + sizePart + "-" + vIdx;
+                } else {
+                    variantSku = variantSku.trim().toUpperCase();
+                }
+                if (variantRepository.existsBySku(variantSku)) {
+                    variantSku = variantSku + "-M" + writeMerchantId + "-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
                 }
                 vIdx++;
 
