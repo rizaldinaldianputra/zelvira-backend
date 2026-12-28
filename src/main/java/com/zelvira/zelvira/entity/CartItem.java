@@ -44,9 +44,10 @@ public class CartItem {
     public CartItem() {
     }
 
-    public CartItem(Long id, User user, ProductVariant productVariant, Integer quantity, LocalDateTime createdAt,
+    public CartItem(Long id, Long merchantId, User user, ProductVariant productVariant, Integer quantity, LocalDateTime createdAt,
             LocalDateTime updatedAt) {
         this.id = id;
+        this.merchantId = merchantId;
         this.user = user;
         this.productVariant = productVariant;
         this.quantity = quantity;
@@ -71,6 +72,11 @@ public class CartItem {
 
         public CartItemBuilder id(Long id) {
             this.id = id;
+            return this;
+        }
+
+        public CartItemBuilder merchantId(Long merchantId) {
+            this.merchantId = merchantId;
             return this;
         }
 
@@ -100,7 +106,7 @@ public class CartItem {
         }
 
         public CartItem build() {
-            return new CartItem(id, user, productVariant, quantity, createdAt, updatedAt);
+            return new CartItem(id, merchantId, user, productVariant, quantity, createdAt, updatedAt);
         }
     }
 }
