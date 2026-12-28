@@ -10,4 +10,8 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     Optional<ChatRoom> findByRoomId(String roomId);
 
     List<ChatRoom> findAllByOrderByUpdatedAtDesc();
+
+    List<ChatRoom> findByMerchantIdOrderByUpdatedAtDesc(Long merchantId);
+
+    Optional<ChatRoom> findByUserIdAndMerchantId(Long userId, Long merchantId);
 }

@@ -10,6 +10,7 @@ import com.zelvira.zelvira.repository.ChatMessageRepository;
 import com.zelvira.zelvira.repository.ChatRoomRepository;
 import com.zelvira.zelvira.repository.UserRepository;
 import com.zelvira.zelvira.service.AiChatService;
+import com.zelvira.zelvira.service.MerchantContextService;
 import com.zelvira.zelvira.service.WhatsAppService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -28,19 +29,22 @@ public class ChatController {
     private final UserRepository userRepository;
     private final AiChatService aiChatService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final MerchantContextService merchantContextService;
 
     public ChatController(WhatsAppService whatsappService,
             ChatRoomRepository chatRoomRepository,
             ChatMessageRepository chatMessageRepository,
             UserRepository userRepository,
             AiChatService aiChatService,
-            SimpMessagingTemplate messagingTemplate) {
+            SimpMessagingTemplate messagingTemplate,
+            MerchantContextService merchantContextService) {
         this.whatsappService = whatsappService;
         this.chatRoomRepository = chatRoomRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.userRepository = userRepository;
         this.aiChatService = aiChatService;
         this.messagingTemplate = messagingTemplate;
+        this.merchantContextService = merchantContextService;
     }
 
     @PostMapping("/send")
@@ -56,10 +60,52 @@ public class ChatController {
         return ResponseEntity.ok(ApiResponse.success("Message sent successfully", null));
     }
 
+    @PostMapping("/rooms/merchant")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> openMerchantChatRoom(
+            @RequestBody Map<String, Object> body) {
+        Long merchantId = body.get("merchantId") != null
+                ? Long.valueOf(String.valueOf(body.get("merchantId")))
+                : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        Long userId = null;
+        if (merchantContextService.getCurrentPrincipal() != null) {
+            userId = merchantContextService.getCurrentPrincipal().getId();
+        } else if (body.get("userId") != null) {
+            userId = Long.valueOf(String.valueOf(body.get("userId")));
+        }
+        if (userId == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "Silakan login untuk mulai chat dengan toko."));
+        }
+
+        final Long targetUserId = userId;
+        String roomId = "merchant_" + merchantId + "_user_" + targetUserId;
+        ChatRoom room = chatRoomRepository.findByRoomId(roomId)
+                .orElseGet(() -> chatRoomRepository.save(ChatRoom.builder()
+                        .roomId(roomId)
+                        .merchantId(merchantId)
+                        .userId(targetUserId)
+                        .chatMode("LIVE_CS")
+                        .build()));
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", room.getId());
+        data.put("roomId", room.getRoomId());
+        data.put("merchantId", room.getMerchantId());
+        data.put("userId", room.getUserId());
+        data.put("chatMode", room.getChatMode());
+        return ResponseEntity.ok(ApiResponse.success("Merchant chat room ready", data));
+    }
+
     @GetMapping("/{roomId}/history")
     public ResponseEntity<ApiResponse<List<ChatMessage>>> getChatHistory(@PathVariable String roomId) {
         return chatRoomRepository.findByRoomId(roomId)
                 .map(room -> {
+                    if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+                        Long currentUserId = merchantContextService.getCurrentPrincipal().getId();
+                        boolean isCustomerOwner = room.getUserId() != null && room.getUserId().equals(currentUserId);
+                        if (!isCustomerOwner) {
+                            merchantContextService.assertOwnership(room.getMerchantId());
+                        }
+                    }
                     List<ChatMessage> messages = chatMessageRepository
                             .findByChatRoomIdOrderByCreatedAtAsc(room.getId());
                     return ResponseEntity.ok(ApiResponse.success("Chat history retrieved", messages));
@@ -68,15 +114,38 @@ public class ChatController {
     }
 
     @GetMapping("/rooms")
-    public ResponseEntity<ApiResponse<List<ChatRoomDto>>> getChatRooms() {
-        List<ChatRoom> rooms = chatRoomRepository.findAllByOrderByUpdatedAtDesc();
+    public ResponseEntity<ApiResponse<List<ChatRoomDto>>> getChatRooms(
+            @RequestParam(required = false) Long merchantId) {
+        List<ChatRoom> rooms;
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (merchantIds.isEmpty()) {
+                return ResponseEntity.ok(ApiResponse.success("Chat rooms retrieved", Collections.emptyList()));
+            }
+            Long scopedMerchantId = merchantId != null && merchantIds.contains(merchantId)
+                    ? merchantId
+                    : merchantIds.get(0);
+            rooms = chatRoomRepository.findByMerchantIdOrderByUpdatedAtDesc(scopedMerchantId);
+        } else if (merchantId != null) {
+            rooms = chatRoomRepository.findByMerchantIdOrderByUpdatedAtDesc(merchantId);
+        } else {
+            rooms = chatRoomRepository.findAllByOrderByUpdatedAtDesc();
+        }
         List<ChatRoomDto> dtos = rooms.stream().map(room -> {
             String roomId = room.getRoomId();
             String customerName = "Pelanggan (" + roomId + ")";
             String customerEmail = "";
             String customerAvatar = null;
 
-            if (roomId.startsWith("user_")) {
+            if (room.getUserId() != null) {
+                Optional<User> userOpt = userRepository.findById(room.getUserId());
+                if (userOpt.isPresent()) {
+                    User user = userOpt.get();
+                    customerName = user.getFullName() != null ? user.getFullName() : user.getEmail();
+                    customerEmail = user.getEmail();
+                    customerAvatar = user.getProfilePicture();
+                }
+            } else if (roomId.startsWith("user_")) {
                 try {
                     Long userId = Long.parseLong(roomId.replace("user_", ""));
                     Optional<User> userOpt = userRepository.findById(userId);
