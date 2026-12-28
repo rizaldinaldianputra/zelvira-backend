@@ -417,6 +417,27 @@ public class ProductService {
     public Page<ProductResponse> getAllProducts(int page, int size, String search, Long categoryId) {
         Pageable pageable = PageRequest.of(page, size);
 
+        // Multi-tenant isolation: logged-in Merchant users only see their own merchant's products
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (!merchantIds.isEmpty()) {
+                Long merchantId = merchantIds.get(0);
+                if (categoryId != null && search != null && !search.trim().isEmpty()) {
+                    return productRepository.findByMerchantIdAndCategoryIdAndNameContainingIgnoreCase(merchantId, categoryId, search, pageable)
+                            .map(this::mapToResponse);
+                } else if (categoryId != null) {
+                    return productRepository.findByMerchantIdAndCategoryId(merchantId, categoryId, pageable)
+                            .map(this::mapToResponse);
+                } else if (search != null && !search.trim().isEmpty()) {
+                    return productRepository.searchProductsByMerchant(merchantId, search, pageable)
+                            .map(this::mapToResponse);
+                } else {
+                    return productRepository.findByMerchantId(merchantId, pageable)
+                            .map(this::mapToResponse);
+                }
+            }
+        }
+
         // 1. Try Category + Search or Category only
         if (categoryId != null) {
             if (search != null && !search.trim().isEmpty()) {
@@ -437,6 +458,12 @@ public class ProductService {
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
+        if (merchantContextService.isAuthenticated() && !merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (!merchantIds.isEmpty()) {
+                return productRepository.findByMerchantId(merchantIds.get(0), pageable).map(this::mapToResponse);
+            }
+        }
         return productRepository.findAll(pageable).map(this::mapToResponse);
     }
 
