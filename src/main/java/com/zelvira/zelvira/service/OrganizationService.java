@@ -54,6 +54,7 @@ public class OrganizationService {
         organization.setOriginSubdistrictId(request.getOriginSubdistrictId());
         organization.setOriginLocationName(request.getOriginLocationName());
         organization.setLogoUrl(request.getLogoUrl());
+        organization.setBannerUrl(request.getBannerUrl());
 
         Organization saved = organizationRepository.save(organization);
         syncOfficialMerchant(saved);
@@ -73,6 +74,9 @@ public class OrganizationService {
             }
             if (org.getLogoUrl() != null && !org.getLogoUrl().isBlank()) {
                 m.setLogoUrl(org.getLogoUrl());
+            }
+            if (org.getBannerUrl() != null && !org.getBannerUrl().isBlank()) {
+                m.setBannerUrl(org.getBannerUrl());
             }
             if (org.getLatitude() != null) {
                 m.setLatitude(org.getLatitude());

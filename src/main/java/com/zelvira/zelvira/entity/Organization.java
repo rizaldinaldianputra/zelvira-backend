@@ -79,6 +79,9 @@ public class Organization {
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 
+    @Column(name = "banner_url", length = 500)
+    private String bannerUrl;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

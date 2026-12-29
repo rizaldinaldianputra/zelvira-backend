@@ -30,4 +30,5 @@ public class OrganizationRequest {
     private String originSubdistrictId;
     private String originLocationName;
     private String logoUrl;
+    private String bannerUrl;
 }
