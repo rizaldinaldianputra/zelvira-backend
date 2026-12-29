@@ -28,6 +28,16 @@ jobs:
       - name: Build & Package with Maven
         run: ./mvnw clean package -B -DskipTests
 
+      - name: Prepare artifact JAR
+        run: cp target/zelvira-*.jar app.jar
+
+      - name: Upload built JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zelvira-backend-jar
+          path: app.jar
+          retention-days: 3
+
   deploy:
     name: Deploy to VPS via SSH
     needs: build-and-test
@@ -35,7 +45,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy via SSH
+      - name: Download built JAR artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zelvira-backend-jar
+          path: .
+
+      - name: Upload app.jar to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "app.jar"
+          target: ${{ secrets.VPS_PROJECT_DIR }}
+          overwrite: true
+
+      - name: Restart backend container via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -43,14 +70,14 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           port: ${{ secrets.VPS_PORT || 22 }}
           timeout: 60s
-          command_timeout: 30m
+          command_timeout: 10m
           script: |
             set -e
             cd ${{ secrets.VPS_PROJECT_DIR }}
-            echo ">> Pulling latest main..."
+            echo ">> Pulling latest config files..."
             git pull origin main
-            echo ">> Building and restarting backend container..."
-            DOCKER_BUILDKIT=1 docker compose up -d --build backend
+            echo ">> Building runtime image from prebuilt app.jar and restarting backend..."
+            DOCKER_BUILDKIT=1 docker compose -f docker-compose.yml -f docker-compose.runtime.yml up -d --build backend
             echo ">> Pruning dangling images..."
             docker image prune -f
             echo ">> Deploy done."
