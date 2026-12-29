@@ -52,6 +52,7 @@ public class AiChatService {
     private final FaqRepository faqRepository;
     private final OrganizationService organizationService;
     private final UserRepository userRepository;
+    private final MerchantRepository merchantRepository;
     private final ObjectMapper objectMapper;
     private final RestTemplate restTemplate;
 
@@ -67,6 +68,7 @@ public class AiChatService {
             FaqRepository faqRepository,
             OrganizationService organizationService,
             UserRepository userRepository,
+            MerchantRepository merchantRepository,
             ObjectMapper objectMapper) {
         this.productService = productService;
         this.orderRepository = orderRepository;
@@ -76,6 +78,7 @@ public class AiChatService {
         this.faqRepository = faqRepository;
         this.organizationService = organizationService;
         this.userRepository = userRepository;
+        this.merchantRepository = merchantRepository;
         this.objectMapper = objectMapper;
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -406,13 +409,15 @@ public class AiChatService {
 
         return allActive.stream()
                 .filter(p -> {
-                    // Match Base Keyword (name, description, material, category, or sku)
+                    // Match Base Keyword (name, description, material, category, sku, or merchant)
                     boolean matchKw = cleanKw.isEmpty()
                             || containsIgnoreCase(p.getName(), cleanKw)
                             || containsIgnoreCase(p.getShortDescription(), cleanKw)
                             || containsIgnoreCase(p.getDescription(), cleanKw)
                             || containsIgnoreCase(p.getMaterial(), cleanKw)
                             || containsIgnoreCase(p.getSku(), cleanKw)
+                            || containsIgnoreCase(p.getMerchantName(), cleanKw)
+                            || containsIgnoreCase(p.getMerchantCity(), cleanKw)
                             || (p.getCategory() != null && containsIgnoreCase(p.getCategory().getName(), cleanKw))
                             || matchesVariantKeywords(p, cleanKw);
 
@@ -911,7 +916,11 @@ public class AiChatService {
                 + "8. PENCARIAN VARIAN WARNA, UKURAN, DAN TARGET GENDER:\n"
                 + "   • Pengguna dapat mencari produk berdasarkan varian warna (misal: sage green, maroon, hitam, mocca, navy, lilac, putih, dll), ukuran (misal: All Size, S, M, L, XL, XXL, Jumbo), serta target gender (WANITA/WOMEN, PRIA/MEN, UNISEX, ANAK/KIDS).\n"
                 + "   • Saat pengguna menyebutkan warna, ukuran, atau gender (misal: 'gamis hijau sage ukuran L', 'baju pria hitam size XL', 'dress all size wanita'), masukkan parameter `warna`, `ukuran`, dan `gender` ke dalam pemanggilan tool `cariProduk`, `cekStok`, atau `rekomendasi`.\n"
-                + "   • Dalam jawaban Anda, sebutkan secara jelas pilihan warna yang tersedia, ukuran yang tersedia (termasuk apakah All Size atau tersedia ukuran spesifik S/M/L/XL), target gender produk, dan stok terkini masing-masing varian agar pengguna mendapatkan info yang sangat lengkap!";
+                + "   • Dalam jawaban Anda, sebutkan secara jelas pilihan warna yang tersedia, ukuran yang tersedia (termasuk apakah All Size atau tersedia ukuran spesifik S/M/L/XL), target gender produk, dan stok terkini masing-masing varian agar pengguna mendapatkan info yang sangat lengkap!\n"
+                + "9. DATA MERCHANT / TOKO SELLER:\n"
+                + "   • Zelvira adalah marketplace multi-merchant. Untuk pertanyaan seputar daftar toko/merchant, lokasi kota toko, jam operasional, mode libur, kebijakan retur toko, atau produk dari toko tertentu, WAJIB panggil tool `cariMerchant`, `detailMerchant`, atau `produkByMerchant`.\n"
+                + "   • Setiap kali menyebut produk atau merchant, sertakan nama toko (`merchantName`), kota asal (`merchantCity`), dan tautan etalase toko `[Nama Toko]("
+                + frontendUrl + "/merchant/{merchantSlug})`.";
 
         messages.add(Map.of("role", "system", "content", systemPrompt));
 
@@ -1099,6 +1108,12 @@ public class AiChatService {
                 return Map.of("info", faqRetur());
             case "infoToko":
                 return Map.of("info", infoToko());
+            case "cariMerchant":
+                return cariMerchant(asString(args.get("keyword")), asString(args.get("kota")));
+            case "detailMerchant":
+                return detailMerchant(asString(args.get("namaAtauSlugAtauId")));
+            case "produkByMerchant":
+                return produkByMerchant(asString(args.get("namaAtauSlugAtauId")), asString(args.get("keyword")));
             default:
                 return Map.of("error", "Unknown function: " + funcName);
         }
@@ -1179,6 +1194,25 @@ public class AiChatService {
                 Map.of("nomorPesanan", prop("string",
                         "Nomor pesanan / order number opsional (misal: ORD-xxx). Kosongkan untuk melihat pesanan terbaru milik user.")),
                 List.of()));
+
+        tools.add(toolDef("cariMerchant",
+                "Mencari daftar toko/merchant/seller aktif (status APPROVED) di marketplace Zelvira berdasarkan nama toko, slug, deskripsi, atau kota/provinsi.",
+                Map.of(
+                        "keyword", prop("string", "Kata kunci nama toko, slug, atau deskripsi merchant opsional"),
+                        "kota", prop("string", "Filter nama kota atau provinsi asal toko opsional (misal: Bandung, Jakarta, Pandeglang)")),
+                List.of()));
+
+        tools.add(toolDef("detailMerchant",
+                "Mengambil profil lengkap satu merchant/toko seller (nama, deskripsi, lokasi, alamat, jam operasional, mode libur, kebijakan retur, jumlah produk, tautan etalase, dan contoh produknya).",
+                Map.of("namaAtauSlugAtauId", prop("string", "Nama toko, slug toko, atau ID merchant")),
+                List.of("namaAtauSlugAtauId")));
+
+        tools.add(toolDef("produkByMerchant",
+                "Mengambil daftar produk aktif yang dijual oleh merchant/toko seller tertentu.",
+                Map.of(
+                        "namaAtauSlugAtauId", prop("string", "Nama toko, slug toko, atau ID merchant"),
+                        "keyword", prop("string", "Filter kata kunci nama produk opsional")),
+                List.of("namaAtauSlugAtauId")));
 
         return tools;
     }
@@ -1341,6 +1375,12 @@ public class AiChatService {
             return new AiChatResult("produkTerlaris", formatToolDataFallback("produkTerlaris", data), false, data);
         }
 
+        if (lower.contains("merchant") || lower.contains("seller") || lower.contains("daftar toko")
+                || lower.contains("toko mana") || lower.contains("toko apa") || lower.contains("penjual")) {
+            List<Map<String, Object>> data = cariMerchant(null, null);
+            return new AiChatResult("cariMerchant", formatToolDataFallback("cariMerchant", data), false, data);
+        }
+
         if (lower.contains("rekomendasi") || lower.contains("saran")) {
             List<Map<String, Object>> data = rekomendasi(userText, null, null);
             return new AiChatResult("rekomendasi", formatToolDataFallback("rekomendasi", data), false, data);
@@ -1423,6 +1463,20 @@ public class AiChatService {
 
         if (data instanceof List) {
             List<Map<String, Object>> list = (List<Map<String, Object>>) data;
+            if ("cariMerchant".equals(intent)) {
+                if (list.isEmpty()) {
+                    return "Saat ini belum ada toko/merchant yang cocok dengan pencarian tersebut Kak.";
+                }
+                StringBuilder sb = new StringBuilder("🏪 **Daftar Toko / Merchant di Zelvira:**\n\n");
+                for (Map<String, Object> m : list) {
+                    sb.append("• **[").append(m.get("name")).append("](").append(m.get("storeUrl")).append(")**");
+                    if (m.get("cityName") != null && !String.valueOf(m.get("cityName")).isBlank()) {
+                        sb.append(" — ").append(m.get("cityName"));
+                    }
+                    sb.append(" (").append(m.get("productCount")).append(" produk)\n");
+                }
+                return sb.toString().trim();
+            }
             if (list.isEmpty()) {
                 return "Saat ini belum ada produk yang cocok dengan pencarian tersebut Kak. Silakan coba kata kunci lain atau lihat koleksi terbaru kami di "
                         + frontendUrl + "/products ✨";
@@ -1559,7 +1613,150 @@ public class AiChatService {
         m.put("availableSizes", sizes);
         m.put("variantDetails", variantSummaries);
         m.put("url", frontendUrl + "/products/" + p.getSlug());
+        if (p.getMerchantId() != null) {
+            m.put("merchantId", p.getMerchantId());
+        }
+        if (p.getMerchantName() != null && !p.getMerchantName().isBlank()) {
+            m.put("merchantName", p.getMerchantName());
+        }
+        if (p.getMerchantSlug() != null && !p.getMerchantSlug().isBlank()) {
+            m.put("merchantSlug", p.getMerchantSlug());
+            m.put("merchantUrl", frontendUrl + "/merchant/" + p.getMerchantSlug());
+        }
+        if (p.getMerchantCity() != null && !p.getMerchantCity().isBlank()) {
+            m.put("merchantCity", p.getMerchantCity());
+        }
         return m;
+    }
+
+    // =========================================================================
+    // MERCHANT / TOKO SELLER SKILLS (cariMerchant, detailMerchant, produkByMerchant)
+    // =========================================================================
+
+    public List<Map<String, Object>> cariMerchant(String keyword, String kota) {
+        String kw = keyword != null ? keyword.trim().toLowerCase() : "";
+        String city = kota != null ? kota.trim().toLowerCase() : "";
+
+        List<ProductResponse> allActive = getAllActiveProductResponses();
+        Map<Long, Long> productCountByMerchant = allActive.stream()
+                .filter(p -> p.getMerchantId() != null)
+                .collect(Collectors.groupingBy(ProductResponse::getMerchantId, Collectors.counting()));
+
+        return merchantRepository.findByStatus(Merchant.Status.APPROVED, PageRequest.of(0, 100))
+                .getContent()
+                .stream()
+                .filter(m -> {
+                    boolean matchKw = kw.isEmpty()
+                            || containsIgnoreCase(m.getName(), kw)
+                            || containsIgnoreCase(m.getSlug(), kw)
+                            || containsIgnoreCase(m.getDescription(), kw)
+                            || containsIgnoreCase(m.getCityName(), kw)
+                            || containsIgnoreCase(m.getProvinceName(), kw);
+                    boolean matchCity = city.isEmpty()
+                            || containsIgnoreCase(m.getCityName(), city)
+                            || containsIgnoreCase(m.getProvinceName(), city)
+                            || containsIgnoreCase(m.getDistrictName(), city);
+                    return matchKw && matchCity;
+                })
+                .limit(10)
+                .map(m -> toCompactMerchantSummary(m, productCountByMerchant.getOrDefault(m.getId(), 0L)))
+                .collect(Collectors.toList());
+    }
+
+    public Map<String, Object> detailMerchant(String namaAtauSlugAtauId) {
+        Merchant found = findSingleMerchant(namaAtauSlugAtauId);
+        if (found == null) {
+            return Map.of(
+                    "found", false,
+                    "message", "Toko/merchant '" + namaAtauSlugAtauId + "' tidak ditemukan atau belum aktif di Zelvira.");
+        }
+
+        List<ProductResponse> merchantProducts = getAllActiveProductResponses().stream()
+                .filter(p -> found.getId().equals(p.getMerchantId()))
+                .collect(Collectors.toList());
+
+        Map<String, Object> detail = new LinkedHashMap<>(toCompactMerchantSummary(found, merchantProducts.size()));
+        detail.put("found", true);
+        detail.put("addressLine", found.getAddressLine() != null ? found.getAddressLine() : "");
+        detail.put("districtName", found.getDistrictName() != null ? found.getDistrictName() : "");
+        detail.put("postalCode", found.getPostalCode() != null ? found.getPostalCode() : "");
+        detail.put("holidayNote", found.getHolidayNote() != null ? found.getHolidayNote() : "");
+        detail.put("returnPolicy", found.getReturnPolicy() != null ? found.getReturnPolicy() : "Mengikuti kebijakan retur Zelvira (7 hari).");
+        detail.put("products", merchantProducts.stream()
+                .limit(8)
+                .map(this::toCompactProductSummary)
+                .collect(Collectors.toList()));
+        return detail;
+    }
+
+    public Map<String, Object> produkByMerchant(String namaAtauSlugAtauId, String keyword) {
+        Merchant found = findSingleMerchant(namaAtauSlugAtauId);
+        if (found == null) {
+            return Map.of(
+                    "found", false,
+                    "message", "Toko/merchant '" + namaAtauSlugAtauId + "' tidak ditemukan atau belum aktif di Zelvira.");
+        }
+        String kw = keyword != null ? keyword.trim().toLowerCase() : "";
+        List<Map<String, Object>> products = getAllActiveProductResponses().stream()
+                .filter(p -> found.getId().equals(p.getMerchantId()))
+                .filter(p -> kw.isEmpty()
+                        || containsIgnoreCase(p.getName(), kw)
+                        || containsIgnoreCase(p.getDescription(), kw)
+                        || (p.getCategory() != null && containsIgnoreCase(p.getCategory().getName(), kw)))
+                .limit(12)
+                .map(this::toCompactProductSummary)
+                .collect(Collectors.toList());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("found", true);
+        result.put("merchant", toCompactMerchantSummary(found, products.size()));
+        result.put("totalReturned", products.size());
+        result.put("products", products);
+        return result;
+    }
+
+    private Merchant findSingleMerchant(String query) {
+        if (query == null || query.isBlank()) {
+            return null;
+        }
+        String clean = query.trim();
+        try {
+            Long id = Long.parseLong(clean);
+            Optional<Merchant> byId = merchantRepository.findById(id)
+                    .filter(m -> m.getStatus() == Merchant.Status.APPROVED);
+            if (byId.isPresent()) {
+                return byId.get();
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        Optional<Merchant> bySlug = merchantRepository.findBySlug(clean.toLowerCase())
+                .filter(m -> m.getStatus() == Merchant.Status.APPROVED);
+        if (bySlug.isPresent()) {
+            return bySlug.get();
+        }
+        String lower = clean.toLowerCase();
+        return merchantRepository.findByStatus(Merchant.Status.APPROVED, PageRequest.of(0, 100))
+                .getContent()
+                .stream()
+                .filter(m -> containsIgnoreCase(m.getName(), lower) || containsIgnoreCase(m.getSlug(), lower))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private Map<String, Object> toCompactMerchantSummary(Merchant m, long productCount) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", m.getId());
+        map.put("name", m.getName());
+        map.put("slug", m.getSlug());
+        map.put("description", m.getDescription() != null ? m.getDescription() : "");
+        map.put("logoUrl", m.getLogoUrl() != null ? m.getLogoUrl() : "");
+        map.put("cityName", m.getCityName() != null ? m.getCityName() : "");
+        map.put("provinceName", m.getProvinceName() != null ? m.getProvinceName() : "");
+        map.put("operatingHours", m.getOperatingHours() != null ? m.getOperatingHours() : "");
+        map.put("isHolidayMode", Boolean.TRUE.equals(m.getIsHolidayMode()));
+        map.put("productCount", productCount);
+        map.put("storeUrl", frontendUrl + "/merchant/" + m.getSlug());
+        return map;
     }
 
     private BigDecimal getEffectivePrice(ProductResponse p) {
