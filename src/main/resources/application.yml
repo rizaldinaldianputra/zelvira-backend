@@ -77,6 +77,9 @@ spring:
           timeout: 10000
           writetimeout: 10000
 app:
+  turnstile:
+    secret-key: ${TURNSTILE_SECRET_KEY:${TURNSTILE_SECRET:${TURNSITEL_SECRET:}}}
+    hostnames: ${TURNSTILE_HOSTNAMES:zelvira.co.id,store.zelvira.co.id,seller.zelvira.co.id}
   mail:
     from: ${MAIL_FROM:noreply@zelvira.co.id}
     sender-name: ${MAIL_SENDER_NAME:Zelixa Official}
