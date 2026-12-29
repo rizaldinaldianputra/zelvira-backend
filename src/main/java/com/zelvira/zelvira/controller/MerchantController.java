@@ -150,6 +150,29 @@ public class MerchantController {
         return ResponseEntity.ok(ApiResponse.success(merchantService.updateMerchant(id, user.getId(), update)));
     }
 
+    @PostMapping(value = "/{id}/resubmit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Merchant>> resubmitMerchant(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CustomUserDetails user,
+            @RequestPart("merchant") String merchantJson,
+            @RequestPart(value = "ktp", required = false) MultipartFile ktp,
+            @RequestPart(value = "npwp", required = false) MultipartFile npwp,
+            @RequestPart(value = "nib", required = false) MultipartFile nib) throws Exception {
+        Merchant update = objectMapper.readValue(merchantJson, Merchant.class);
+        List<MerchantDocument> docs = new ArrayList<>();
+        if (ktp != null && !ktp.isEmpty()) {
+            docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.KTP_OWNER).fileUrl(storageService.store(ktp)).build());
+        }
+        if (npwp != null && !npwp.isEmpty()) {
+            docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.NPWP).fileUrl(storageService.store(npwp)).build());
+        }
+        if (nib != null && !nib.isEmpty()) {
+            docs.add(MerchantDocument.builder().docType(MerchantDocument.DocType.SIUP_NIB).fileUrl(storageService.store(nib)).build());
+        }
+        Merchant saved = merchantService.resubmitMerchant(id, user.getId(), update, docs);
+        return ResponseEntity.ok(ApiResponse.success(saved));
+    }
+
     @GetMapping("/{id}/members")
     public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> getMembers(
             @PathVariable Long id,

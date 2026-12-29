@@ -133,6 +133,61 @@ public class MerchantService {
         return merchantRepository.save(existing);
     }
 
+    @Transactional
+    public Merchant resubmitMerchant(Long merchantId, Long userId, Merchant update, List<MerchantDocument> newDocs) {
+        MerchantMember member = requireMember(merchantId, userId);
+        if (member.getRole() != MerchantMember.Role.OWNER && member.getRole() != MerchantMember.Role.MANAGER) {
+            throw new SecurityException("Hanya OWNER atau MANAGER yang dapat mengajukan ulang merchant.");
+        }
+        Merchant existing = merchantRepository.findById(merchantId)
+                .orElseThrow(() -> new IllegalArgumentException("Merchant not found"));
+        if (existing.getStatus() != Merchant.Status.REJECTED) {
+            throw new IllegalStateException("Hanya pengajuan merchant yang ditolak (REJECTED) yang dapat diajukan ulang.");
+        }
+
+        if (update.getPicPhone() != null && !update.getPicPhone().isBlank()) {
+            String cleanPhone = update.getPicPhone().trim();
+            if (!cleanPhone.equals(existing.getPicPhone()) && merchantRepository.existsByPicPhone(cleanPhone)) {
+                throw new IllegalStateException("Nomor handphone/WhatsApp sudah digunakan oleh merchant lain.");
+            }
+            existing.setPicPhone(cleanPhone);
+        }
+
+        if (update.getName() != null && !update.getName().isBlank()) existing.setName(update.getName().trim());
+        if (update.getDescription() != null) existing.setDescription(update.getDescription());
+        if (update.getPicName() != null) existing.setPicName(update.getPicName());
+        if (update.getAddressLine() != null) existing.setAddressLine(update.getAddressLine());
+        if (update.getProvinceId() != null) existing.setProvinceId(update.getProvinceId());
+        if (update.getProvinceName() != null) existing.setProvinceName(update.getProvinceName());
+        if (update.getCityId() != null) existing.setCityId(update.getCityId());
+        if (update.getCityName() != null) existing.setCityName(update.getCityName());
+        if (update.getDistrictId() != null) existing.setDistrictId(update.getDistrictId());
+        if (update.getDistrictName() != null) existing.setDistrictName(update.getDistrictName());
+        if (update.getPostalCode() != null) existing.setPostalCode(update.getPostalCode());
+        if (update.getBankName() != null) existing.setBankName(update.getBankName());
+        if (update.getAccountNumber() != null) existing.setAccountNumber(update.getAccountNumber());
+        if (update.getAccountHolderName() != null) existing.setAccountHolderName(update.getAccountHolderName());
+
+        if (newDocs != null && !newDocs.isEmpty()) {
+            List<MerchantDocument> oldDocs = documentRepository.findByMerchantId(merchantId);
+            for (MerchantDocument doc : newDocs) {
+                oldDocs.stream()
+                        .filter(o -> o.getDocType() == doc.getDocType())
+                        .forEach(documentRepository::delete);
+                doc.setId(null);
+                doc.setMerchantId(merchantId);
+                doc.setStatus(MerchantDocument.Status.PENDING);
+                documentRepository.save(doc);
+            }
+        }
+
+        existing.setStatus(Merchant.Status.PENDING_REVIEW);
+        existing.setRejectionReason(null);
+        Merchant saved = merchantRepository.save(existing);
+        log(merchantId, userId, "MERCHANT_RESUBMITTED", "Merchant", String.valueOf(merchantId), saved.getName());
+        return saved;
+    }
+
     public List<java.util.Map<String, Object>> getMembersDetailed(Long merchantId, Long userId) {
         requireMember(merchantId, userId);
         return memberRepository.findByMerchantIdAndIsActiveTrue(merchantId).stream().map(m -> {
