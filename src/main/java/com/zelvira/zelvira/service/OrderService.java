@@ -182,6 +182,7 @@ public class OrderService {
 
         double totalAmount = 0;
         List<OrderItem> orderItems = new java.util.ArrayList<>();
+        List<Long> checkedOutCartItemIds = new java.util.ArrayList<>();
 
         if (request.getProductId() != null) {
             // BUY NOW FLOW
@@ -232,6 +233,16 @@ public class OrderService {
             List<com.zelvira.zelvira.dto.CartItemResponse> cartItems = cartService.getCart(managedUser);
             if (cartItems == null || cartItems.isEmpty()) {
                 throw new RuntimeException("Server error: Cart is empty for user " + user.getId());
+            }
+            if (request.getMerchantId() != null) {
+                cartItems = cartItems.stream()
+                        .filter(item -> request.getMerchantId().equals(item.getMerchantId()))
+                        .collect(Collectors.toList());
+                if (cartItems.isEmpty()) {
+                    throw new IllegalArgumentException("Keranjang toko yang dipilih kosong");
+                }
+                checkedOutCartItemIds = cartItems.stream().map(com.zelvira.zelvira.dto.CartItemResponse::getId)
+                        .collect(Collectors.toList());
             }
 
             // Validate all items before deducting stock
@@ -424,6 +435,7 @@ public class OrderService {
 
         Order order = Order.builder()
                 .userId(user.getId())
+                .merchantId(request.getProductId() == null ? request.getMerchantId() : null)
                 .orderNumber("ORD-" + System.currentTimeMillis())
                 .totalAmount(totalAmount)
                 .shippingAmount(request.getShippingAmount())
@@ -461,7 +473,13 @@ public class OrderService {
         workflowService.startOrderProcess(savedOrder, user.getEmail());
 
         if (request.getProductId() == null) {
-            cartService.clearCart(user);
+            if (request.getMerchantId() == null) {
+                cartService.clearCart(user);
+            } else {
+                for (Long cartItemId : checkedOutCartItemIds) {
+                    cartService.removeFromCart(user, cartItemId);
+                }
+            }
         }
 
         // Award points & notify user based on order status (Pending payment vs Instant

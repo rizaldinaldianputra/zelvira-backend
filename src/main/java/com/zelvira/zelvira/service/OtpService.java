@@ -23,14 +23,16 @@ public class OtpService {
     private static final int OTP_EXPIRY_MINUTES = 5;
 
     public static String normalizePhone(String phoneNumber) {
-        if (phoneNumber == null)
-            return null;
+        if (phoneNumber == null || phoneNumber.isBlank())
+            throw new IllegalArgumentException("Nomor WhatsApp wajib diisi.");
         String normalizedPhone = phoneNumber.replaceAll("[^0-9]", "");
         if (normalizedPhone.startsWith("0")) {
             normalizedPhone = "62" + normalizedPhone.substring(1);
-        } else if (!normalizedPhone.startsWith("62")) {
-            normalizedPhone = "62" + normalizedPhone; // Fallback to 62 if no country code
+        } else if (!phoneNumber.trim().startsWith("+") && !normalizedPhone.startsWith("62")) {
+            normalizedPhone = "62" + normalizedPhone; // Legacy Indonesian local format
         }
+        if (normalizedPhone.length() < 8 || normalizedPhone.length() > 15)
+            throw new IllegalArgumentException("Nomor WhatsApp tidak valid.");
         return normalizedPhone;
     }
 
@@ -47,16 +49,14 @@ public class OtpService {
         }
 
         // Send via Zenziva Official WhatsApp OTP
-        boolean delivered = whatsappService.sendOtp(normalizedPhone, code);
-
-        log.info("**************************************************");
-        log.info("OTP GENERATED FOR {} (normalized: {}): {}", phoneNumber, normalizedPhone, code);
-        if (delivered) {
-            log.info("WhatsApp OTP delivered via Zenziva to {}", normalizedPhone);
-        } else {
-            log.warn("WhatsApp OTP NOT delivered to {} — check Zenziva API credentials or balance", normalizedPhone);
+        boolean delivered = whatsappService.sendOtp("+" + normalizedPhone, code);
+        if (!delivered) {
+            redisTemplate.delete(OTP_PREFIX + normalizedPhone);
+            redisTemplate.delete(OTP_PREFIX + phoneNumber);
+            throw new IllegalArgumentException("Gagal mengirim OTP WhatsApp. Coba lagi nanti.");
         }
-        log.info("**************************************************");
+
+        log.info("WhatsApp OTP delivered via Zenziva to {}", normalizedPhone);
 
         return code;
     }

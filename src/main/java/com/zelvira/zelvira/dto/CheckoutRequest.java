@@ -17,6 +17,7 @@ public class CheckoutRequest {
     private String shippingPhone;
     private Double shippingAmount;
     private String voucherCode;
+    private Long merchantId;
     private Long productId;
     private Long variantId;
     private Integer quantity;

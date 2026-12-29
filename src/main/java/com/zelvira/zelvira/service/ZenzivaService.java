@@ -65,7 +65,7 @@ public class ZenzivaService {
         String clean = phoneNumber.replaceAll("[^0-9]", "");
         if (clean.startsWith("0")) {
             clean = "62" + clean.substring(1);
-        } else if (!clean.startsWith("62")) {
+        } else if (!phoneNumber.trim().startsWith("+") && !clean.startsWith("62")) {
             clean = "62" + clean;
         }
         return clean;

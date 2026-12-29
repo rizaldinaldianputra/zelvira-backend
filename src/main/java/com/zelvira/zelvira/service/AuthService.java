@@ -20,8 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -51,6 +54,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
     private final OtpService otpService;
+    private final TurnstileService turnstileService;
     private final EmailService emailService;
     private final SystemRoleService systemRoleService;
     private final RestTemplate restTemplate = new RestTemplate();
@@ -73,6 +77,7 @@ public class AuthService {
             AuthenticationManager authenticationManager,
             JwtUtil jwtUtil,
             OtpService otpService,
+            TurnstileService turnstileService,
             EmailService emailService,
             SystemRoleService systemRoleService) {
         this.userRepository = userRepository;
@@ -81,6 +86,7 @@ public class AuthService {
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
         this.otpService = otpService;
+        this.turnstileService = turnstileService;
         this.emailService = emailService;
         this.systemRoleService = systemRoleService;
     }
@@ -140,6 +146,11 @@ public class AuthService {
 
     @Transactional
     public void requestOtp(String phoneNumber) {
+        User user = findUserByPhoneNumber(phoneNumber)
+                .orElseThrow(() -> new IllegalArgumentException("Nomor WhatsApp belum terdaftar. Silakan daftar dahulu."));
+        if (Boolean.FALSE.equals(user.getIsActive())) {
+            throw new IllegalArgumentException("Akun ini telah dinonaktifkan / dihapus.");
+        }
         otpService.generateOtp(phoneNumber);
     }
 
@@ -149,45 +160,10 @@ public class AuthService {
             throw new IllegalArgumentException("Invalid or expired OTP code.");
         }
 
-        String normalized = OtpService.normalizePhone(phoneNumber);
-        String withPlus = "+" + normalized;
-        String localFormat = normalized.startsWith("62") ? "0" + normalized.substring(2) : normalized;
-        String fallbackEmail = normalized + "@zelvira.com";
-
-        // Check if user already exists by any phone number variation or fallback email
-        User user = userRepository.findByPhoneNumber(normalized)
-                .orElseGet(() -> userRepository.findByPhoneNumber(withPlus)
-                        .orElseGet(() -> userRepository.findByPhoneNumber(localFormat)
-                                .orElseGet(() -> userRepository.findByPhoneNumber(phoneNumber)
-                                        .orElseGet(() -> userRepository.findByEmail(fallbackEmail).orElse(null)))));
-
-        if (user == null) {
-            // Auto-register new user via OTP
-            Role userRole = roleRepository.findByName("ROLE_USER").orElseGet(() -> {
-                Role newRole = new Role();
-                newRole.setName("ROLE_USER");
-                return roleRepository.save(newRole);
-            });
-
-            String shortDigits = normalized.length() >= 4 ? normalized.substring(normalized.length() - 4) : normalized;
-            User newUser = User.builder()
-                    .phoneNumber(normalized)
-                    .fullName("User " + shortDigits)
-                    .email(fallbackEmail) // Fallback email
-                    .password("") // OTP users don't have passwords
-                    .roles(Collections.singleton(userRole))
-                    .isActive(true)
-                    .build();
-            user = userRepository.save(newUser);
-        } else {
-            if (Boolean.FALSE.equals(user.getIsActive())) {
-                throw new IllegalArgumentException("Akun ini telah dinonaktifkan / dihapus.");
-            }
-            // Sync phone number format if needed
-            if (user.getPhoneNumber() == null || !user.getPhoneNumber().equals(normalized)) {
-                user.setPhoneNumber(normalized);
-                user = userRepository.save(user);
-            }
+        User user = findUserByPhoneNumber(phoneNumber)
+                .orElseThrow(() -> new IllegalArgumentException("Nomor WhatsApp belum terdaftar. Silakan daftar dahulu."));
+        if (Boolean.FALSE.equals(user.getIsActive())) {
+            throw new IllegalArgumentException("Akun ini telah dinonaktifkan / dihapus.");
         }
 
         // Generate Token
@@ -197,11 +173,35 @@ public class AuthService {
         return new TokenResponse(token);
     }
 
+    private Optional<User> findUserByPhoneNumber(String phoneNumber) {
+        String normalized = OtpService.normalizePhone(phoneNumber);
+        Set<String> formats = new LinkedHashSet<>();
+        formats.add(normalized);
+        formats.add("+" + normalized);
+        if (normalized.startsWith("62")) {
+            formats.add("0" + normalized.substring(2));
+        }
+        formats.add(phoneNumber.trim());
+        for (String format : formats) {
+            Optional<User> user = userRepository.findByPhoneNumber(format);
+            if (user.isPresent()) {
+                return user;
+            }
+        }
+        return Optional.empty();
+    }
+
     @Transactional
     public TokenResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("Email is already registered.");
+        String email = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new IllegalArgumentException("Email sudah terdaftar.");
         }
+        String phoneNumber = OtpService.normalizePhone(request.getPhoneNumber());
+        if (findUserByPhoneNumber(request.getPhoneNumber()).isPresent()) {
+            throw new IllegalArgumentException("Nomor WhatsApp sudah digunakan.");
+        }
+        turnstileService.verify(request.getCaptchaToken());
 
         // Fetch or create default USER role
         Role userRole = roleRepository.findByName("ROLE_USER").orElseGet(() -> {
@@ -211,7 +211,8 @@ public class AuthService {
         });
 
         User user = User.builder()
-                .email(request.getEmail())
+                .email(email)
+                .phoneNumber(phoneNumber)
                 .password(passwordEncoder.encode(request.getPassword()))
                 .fullName(request.getFullName())
                 .roles(Collections.singleton(userRole))
@@ -227,10 +228,11 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest request) {
+        String email = request.getEmail().trim().toLowerCase();
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+                new UsernamePasswordAuthenticationToken(email, request.getPassword()));
 
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password."));
 
         // Generate Token
@@ -255,7 +257,13 @@ public class AuthService {
             user.setFullName(request.getFullName());
         }
         if (request.getPhoneNumber() != null) {
-            user.setPhoneNumber(request.getPhoneNumber());
+            String normalized = OtpService.normalizePhone(request.getPhoneNumber());
+            findUserByPhoneNumber(request.getPhoneNumber()).ifPresent(existing -> {
+                if (!existing.getId().equals(user.getId())) {
+                    throw new IllegalArgumentException("Nomor WhatsApp sudah digunakan.");
+                }
+            });
+            user.setPhoneNumber(normalized);
         }
 
         return mapToUserProfileResponse(userRepository.save(user));

@@ -23,4 +23,10 @@ public class RegisterRequest {
     @NotBlank(message = "Full name is required")
     @Schema(description = "Nama lengkap pengguna", example = "Budi Santoso")
     private String fullName;
+
+    @NotBlank(message = "Nomor WhatsApp wajib diisi")
+    @Schema(description = "Nomor WhatsApp dalam format internasional", example = "+628123456789")
+    private String phoneNumber;
+
+    private String captchaToken;
 }
