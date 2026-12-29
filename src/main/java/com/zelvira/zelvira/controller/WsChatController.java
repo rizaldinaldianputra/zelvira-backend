@@ -67,6 +67,14 @@ public class WsChatController {
             chatMessagePayload.setType(ChatMessagePayload.MessageType.CHAT);
         }
 
+        if (chatMessagePayload.getType() == ChatMessagePayload.MessageType.JOIN
+                || chatMessagePayload.getType() == ChatMessagePayload.MessageType.LEAVE
+                || chatMessagePayload.getType() == ChatMessagePayload.MessageType.TYPING) {
+            chatMessagePayload.setRoomId(roomId);
+            messagingTemplate.convertAndSend(destination, chatMessagePayload);
+            return;
+        }
+
         if (chatMessagePayload.getType() == ChatMessagePayload.MessageType.MODE_CHANGE) {
             if (chatMessagePayload.getChatMode() != null) {
                 ChatRoom room = chatRoomRepository.findByRoomId(roomId)
