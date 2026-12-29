@@ -414,15 +414,44 @@ public class ProductService {
         return resp;
     }
 
+    private boolean isMerchantActive(Long merchantId) {
+        if (merchantId == null) {
+            return true;
+        }
+        return merchantRepository.findById(merchantId)
+                .map(m -> m.getStatus() == com.zelvira.zelvira.entity.Merchant.Status.ACTIVE)
+                .orElse(false);
+    }
+
+    private Page<ProductResponse> filterActiveMerchantProducts(Page<Product> pageResult, Pageable pageable) {
+        List<ProductResponse> filtered = pageResult.getContent().stream()
+                .filter(p -> isMerchantActive(p.getMerchantId()))
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+        return new org.springframework.data.domain.PageImpl<>(filtered, pageable, filtered.size());
+    }
+
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
+        boolean canBypass = merchantContextService.isAdmin()
+                || (product.getMerchantId() != null
+                        && merchantContextService.getCurrentMerchantIds().contains(product.getMerchantId()));
+        if (!canBypass && !isMerchantActive(product.getMerchantId())) {
+            throw new ResourceNotFoundException("Product not available");
+        }
         return mapToResponse(product);
     }
 
     public ProductResponse getProductBySlug(String slug) {
         Product product = productRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with slug: " + slug));
+        boolean canBypass = merchantContextService.isAdmin()
+                || (product.getMerchantId() != null
+                        && merchantContextService.getCurrentMerchantIds().contains(product.getMerchantId()));
+        if (!canBypass && !isMerchantActive(product.getMerchantId())) {
+            throw new ResourceNotFoundException("Product not available");
+        }
         return mapToResponse(product);
     }
 
@@ -453,20 +482,21 @@ public class ProductService {
         // 1. Try Category + Search or Category only
         if (categoryId != null) {
             if (search != null && !search.trim().isEmpty()) {
-                return productRepository.findByCategoryIdAndNameContainingIgnoreCase(categoryId, search, pageable)
-                        .map(this::mapToResponse);
+                return filterActiveMerchantProducts(
+                        productRepository.findByCategoryIdAndNameContainingIgnoreCase(categoryId, search, pageable),
+                        pageable);
             } else {
-                return productRepository.findByCategoryId(categoryId, pageable).map(this::mapToResponse);
+                return filterActiveMerchantProducts(productRepository.findByCategoryId(categoryId, pageable), pageable);
             }
         }
 
         // 2. Try General Search
         if (search != null && !search.trim().isEmpty()) {
-            return productRepository.searchProducts(search, pageable).map(this::mapToResponse);
+            return filterActiveMerchantProducts(productRepository.searchProducts(search, pageable), pageable);
         }
 
-        // 3. Just All Products
-        return productRepository.findAll(pageable).map(this::mapToResponse);
+        // 3. Just All Products (public hides banned/suspended merchants)
+        return filterActiveMerchantProducts(productRepository.findAll(pageable), pageable);
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
@@ -476,7 +506,10 @@ public class ProductService {
                 return productRepository.findByMerchantId(merchantIds.get(0), pageable).map(this::mapToResponse);
             }
         }
-        return productRepository.findAll(pageable).map(this::mapToResponse);
+        if (merchantContextService.isAdmin()) {
+            return productRepository.findAll(pageable).map(this::mapToResponse);
+        }
+        return filterActiveMerchantProducts(productRepository.findAll(pageable), pageable);
     }
 
     public void deleteProduct(Long id) {

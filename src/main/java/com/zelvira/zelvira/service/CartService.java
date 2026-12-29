@@ -35,8 +35,23 @@ public class CartService {
         this.merchantRepository = merchantRepository;
     }
 
+    private boolean isMerchantActive(Long merchantId) {
+        if (merchantId == null) {
+            return true;
+        }
+        return merchantRepository.findById(merchantId)
+                .map(m -> m.getStatus() == com.zelvira.zelvira.entity.Merchant.Status.ACTIVE)
+                .orElse(false);
+    }
+
     public List<CartItemResponse> getCart(User user) {
         return cartItemRepository.findByUser(user).stream()
+                .filter(item -> {
+                    Long mId = item.getProductVariant() != null && item.getProductVariant().getProduct() != null
+                            ? item.getProductVariant().getProduct().getMerchantId()
+                            : item.getMerchantId();
+                    return isMerchantActive(mId);
+                })
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -49,6 +64,11 @@ public class CartService {
 
         ProductVariant variant = productVariantRepository.findById(request.getProductVariantId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product variant not found"));
+
+        Long productMerchantId = variant.getProduct() != null ? variant.getProduct().getMerchantId() : null;
+        if (!isMerchantActive(productMerchantId)) {
+            throw new IllegalStateException("Toko sedang dinonaktifkan / tidak tersedia.");
+        }
 
         int availableStock = variant.getStock() != null ? variant.getStock() : 0;
         if (availableStock <= 0) {

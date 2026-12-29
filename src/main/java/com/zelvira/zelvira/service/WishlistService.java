@@ -1,10 +1,12 @@
 package com.zelvira.zelvira.service;
 
 import com.zelvira.zelvira.dto.WishlistItemResponse;
+import com.zelvira.zelvira.entity.Merchant;
 import com.zelvira.zelvira.entity.Product;
 import com.zelvira.zelvira.entity.User;
 import com.zelvira.zelvira.entity.WishlistItem;
 import com.zelvira.zelvira.exception.ResourceNotFoundException;
+import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.ProductImageRepository;
 import com.zelvira.zelvira.repository.ProductRepository;
 import com.zelvira.zelvira.repository.WishlistItemRepository;
@@ -20,16 +22,28 @@ public class WishlistService {
     private final WishlistItemRepository wishlistRepository;
     private final ProductRepository productRepository;
     private final ProductImageRepository productImageRepository;
+    private final MerchantRepository merchantRepository;
 
     public WishlistService(WishlistItemRepository wishlistRepository, ProductRepository productRepository,
-            ProductImageRepository productImageRepository) {
+            ProductImageRepository productImageRepository, MerchantRepository merchantRepository) {
         this.wishlistRepository = wishlistRepository;
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
+        this.merchantRepository = merchantRepository;
+    }
+
+    private boolean isMerchantActive(Long merchantId) {
+        if (merchantId == null) {
+            return true;
+        }
+        return merchantRepository.findById(merchantId)
+                .map(m -> m.getStatus() == Merchant.Status.ACTIVE)
+                .orElse(false);
     }
 
     public List<WishlistItemResponse> getWishlist(User user) {
         return wishlistRepository.findByUser(user).stream()
+                .filter(item -> item.getProduct() != null && isMerchantActive(item.getProduct().getMerchantId()))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -41,10 +55,15 @@ public class WishlistService {
 
         wishlistRepository.findByUserAndProduct(user, product).ifPresentOrElse(
                 wishlistRepository::delete,
-                () -> wishlistRepository.save(WishlistItem.builder()
-                        .user(user)
-                        .product(product)
-                        .build()));
+                () -> {
+                    if (!isMerchantActive(product.getMerchantId())) {
+                        throw new IllegalStateException("Toko sedang dinonaktifkan / tidak tersedia.");
+                    }
+                    wishlistRepository.save(WishlistItem.builder()
+                            .user(user)
+                            .product(product)
+                            .build());
+                });
     }
 
     @Transactional

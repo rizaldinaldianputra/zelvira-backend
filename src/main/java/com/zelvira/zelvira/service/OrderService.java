@@ -32,6 +32,9 @@ public class OrderService {
     private final EmailService emailService;
     private final List<MarketplaceService> marketplaceServices;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zelvira.zelvira.repository.MerchantRepository merchantRepository;
+
     public OrderService(OrderRepository orderRepository,
             OrderWorkflowService workflowService,
             PaymentService paymentService,
@@ -319,6 +322,14 @@ public class OrderService {
             orderMerchantId = MerchantContextService.OFFICIAL_MERCHANT_ID;
         }
         final Long resolvedOrderMerchantId = orderMerchantId;
+        if (merchantRepository != null) {
+            boolean merchantActive = merchantRepository.findById(resolvedOrderMerchantId)
+                    .map(m -> m.getStatus() == com.zelvira.zelvira.entity.Merchant.Status.ACTIVE)
+                    .orElse(false);
+            if (!merchantActive) {
+                throw new IllegalStateException("Toko sedang dinonaktifkan dan tidak dapat menerima pesanan.");
+            }
+        }
 
         // Handle voucher
         double voucherDiscount = 0;

@@ -56,6 +56,12 @@ public class MerchantController {
             @PathVariable Long id,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
+        boolean isActive = merchantRepository.findById(id)
+                .map(m -> m.getStatus() == Merchant.Status.ACTIVE)
+                .orElse(false);
+        if (!isActive) {
+            return ResponseEntity.ok(ApiResponse.success(Page.empty(PageRequest.of(page, size))));
+        }
         Page<ProductResponse> result = productRepository
                 .findByMerchantId(id, PageRequest.of(page, size))
                 .map(productService::mapToResponse);
