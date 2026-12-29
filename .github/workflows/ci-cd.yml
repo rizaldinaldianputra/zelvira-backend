@@ -42,8 +42,15 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          command_timeout: 30m
           script: |
+            set -e
             cd ${{ secrets.VPS_PROJECT_DIR }}
+            echo ">> Pulling latest main..."
             git pull origin main
-            docker compose up -d --build backend
+            echo ">> Building and restarting backend container..."
+            DOCKER_BUILDKIT=1 docker compose up -d --build backend
+            echo ">> Pruning dangling images..."
             docker image prune -f
+            echo ">> Deploy done."
