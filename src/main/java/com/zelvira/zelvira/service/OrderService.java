@@ -243,6 +243,17 @@ public class OrderService {
                 }
                 checkedOutCartItemIds = cartItems.stream().map(com.zelvira.zelvira.dto.CartItemResponse::getId)
                         .collect(Collectors.toList());
+            } else {
+                long distinctMerchants = cartItems.stream()
+                        .map(item -> item.getMerchantId() != null ? item.getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID)
+                        .distinct()
+                        .count();
+                if (distinctMerchants > 1) {
+                    throw new IllegalArgumentException(
+                            "Keranjang berisi produk dari beberapa toko. Silakan checkout terpisah per toko.");
+                }
+                checkedOutCartItemIds = cartItems.stream().map(com.zelvira.zelvira.dto.CartItemResponse::getId)
+                        .collect(Collectors.toList());
             }
 
             // Validate all items before deducting stock

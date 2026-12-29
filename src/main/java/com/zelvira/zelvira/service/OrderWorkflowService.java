@@ -31,6 +31,7 @@ public class OrderWorkflowService {
         variables.put("orderId", order.getId());
         variables.put("orderNumber", order.getOrderNumber());
         variables.put("customerUsername", customerUsername);
+        variables.put("merchantId", order.getMerchantId() != null ? order.getMerchantId() : MerchantContextService.OFFICIAL_MERCHANT_ID);
 
         runtimeService.startProcessInstanceByKey("order-process", String.valueOf(order.getId()), variables);
     }

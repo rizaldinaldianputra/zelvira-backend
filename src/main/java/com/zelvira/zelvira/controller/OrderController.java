@@ -32,15 +32,13 @@ public class OrderController {
 
     private boolean isStaffOrAdmin(CustomUserDetails userDetails) {
         if (userDetails == null) return false;
-        boolean hasStaffAuthority = userDetails.getAuthorities().stream()
+        return userDetails.getAuthorities().stream()
                 .anyMatch(a -> {
                     String auth = a.getAuthority();
                     return "ROLE_ADMIN".equals(auth)
                             || "ROLE_CUSTOMER_SERVICE".equals(auth)
                             || "ROLE_SHIPPING".equals(auth);
                 });
-        if (hasStaffAuthority) return true;
-        return userDetails.getUser() != null && userDetails.getUser().getSystemRole() != null;
     }
 
     @GetMapping

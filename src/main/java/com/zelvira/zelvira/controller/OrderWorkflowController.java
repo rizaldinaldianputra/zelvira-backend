@@ -85,6 +85,22 @@ public class OrderWorkflowController {
     public ResponseEntity<Void> completeTask(
             @PathVariable String taskId,
             @RequestBody Map<String, Object> variables) {
+        if (!merchantContextService.isAdmin()) {
+            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
+            if (merchantIds.isEmpty()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.FORBIDDEN, "Akses ditolak untuk task pesanan ini.");
+            }
+            Object orderIdObj = variables != null ? variables.get("orderId") : null;
+            if (orderIdObj != null) {
+                Long orderId = Long.valueOf(String.valueOf(orderIdObj));
+                Order order = orderRepository.findById(orderId).orElse(null);
+                if (order != null && order.getMerchantId() != null && !merchantIds.contains(order.getMerchantId())) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.FORBIDDEN, "Akses ditolak: pesanan ini milik merchant lain.");
+                }
+            }
+        }
         workflowService.completeTask(taskId, variables);
         return ResponseEntity.ok().build();
     }
