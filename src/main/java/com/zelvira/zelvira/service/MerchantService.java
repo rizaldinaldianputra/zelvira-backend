@@ -32,6 +32,18 @@ public class MerchantService {
 
     @Transactional
     public Merchant registerMerchant(Long userId, Merchant request, List<MerchantDocument> documents) {
+        if (merchantRepository.existsByOwnerUserId(userId)
+                || !memberRepository.findByUserIdAndIsActiveTrue(userId).isEmpty()) {
+            throw new IllegalStateException("1 orang hanya diperbolehkan memiliki 1 merchant.");
+        }
+        String cleanPhone = request.getPicPhone() != null ? request.getPicPhone().trim() : null;
+        if (cleanPhone != null && !cleanPhone.isBlank()) {
+            if (merchantRepository.existsByPicPhone(cleanPhone)) {
+                throw new IllegalStateException("Nomor handphone/WhatsApp sudah digunakan oleh merchant lain.");
+            }
+            request.setPicPhone(cleanPhone);
+        }
+
         String baseSlug = request.getName().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
         String slug = merchantRepository.existsBySlug(baseSlug) ? baseSlug + "-" + UUID.randomUUID().toString().substring(0, 6) : baseSlug;
         String code = "MRC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();

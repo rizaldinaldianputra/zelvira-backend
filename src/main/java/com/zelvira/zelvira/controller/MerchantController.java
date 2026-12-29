@@ -72,16 +72,36 @@ public class MerchantController {
             @RequestPart(value = "npwp", required = false) MultipartFile npwp,
             @RequestPart(value = "nib", required = false) MultipartFile nib) throws Exception {
         Merchant merchant = objectMapper.readValue(merchantJson, Merchant.class);
+        String cleanPhone = merchant.getPicPhone() != null ? merchant.getPicPhone().trim() : null;
+        if (cleanPhone != null && !cleanPhone.isBlank()) {
+            merchant.setPicPhone(cleanPhone);
+            if (merchantRepository.existsByPicPhone(cleanPhone)) {
+                throw new IllegalStateException("Nomor handphone/WhatsApp sudah digunakan oleh merchant lain.");
+            }
+        }
+
         Long ownerId;
         if (user != null) {
             ownerId = user.getId();
+            if (merchantRepository.existsByOwnerUserId(ownerId)
+                    || !merchantService.getMyMerchants(ownerId).isEmpty()) {
+                throw new IllegalStateException("1 orang hanya diperbolehkan memiliki 1 merchant.");
+            }
         } else {
-            if (email == null || email.isBlank() || password == null || password.length() < 6) {
-                throw new IllegalArgumentException("Email dan password (minimal 6 karakter) wajib diisi.");
+            if (email == null || email.isBlank() || password == null || password.isBlank()) {
+                throw new IllegalArgumentException("Email dan password wajib diisi.");
+            }
+            if (!isStrongPassword(password)) {
+                throw new IllegalArgumentException(
+                        "Password minimal 8 karakter dan wajib mengandung huruf besar serta huruf kecil (tidak boleh angka saja).");
             }
             String cleanEmail = email.trim().toLowerCase();
             if (userRepository.findByEmail(cleanEmail).isPresent()) {
-                throw new IllegalStateException("Email sudah terdaftar. Silakan login atau gunakan email lain.");
+                throw new IllegalStateException("Email sudah digunakan. Gunakan email lain atau silakan login.");
+            }
+            if (cleanPhone != null && !cleanPhone.isBlank()
+                    && userRepository.findByPhoneNumber(cleanPhone).isPresent()) {
+                throw new IllegalStateException("Nomor handphone/WhatsApp sudah digunakan. Gunakan nomor lain.");
             }
             Role userRole = roleRepository.findByName("ROLE_USER")
                     .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_USER").build()));
@@ -89,7 +109,7 @@ public class MerchantController {
                     .email(cleanEmail)
                     .password(passwordEncoder.encode(password))
                     .fullName(merchant.getPicName() != null ? merchant.getPicName() : merchant.getName())
-                    .phoneNumber(merchant.getPicPhone())
+                    .phoneNumber(cleanPhone)
                     .isActive(true)
                     .roles(Set.of(userRole))
                     .build();
@@ -323,5 +343,15 @@ public class MerchantController {
     @Data
     public static class ReasonRequest {
         private String reason;
+    }
+
+    private boolean isStrongPassword(String password) {
+        if (password == null || password.length() < 8) {
+            return false;
+        }
+        boolean hasUpper = password.chars().anyMatch(Character::isUpperCase);
+        boolean hasLower = password.chars().anyMatch(Character::isLowerCase);
+        boolean onlyDigits = password.chars().allMatch(Character::isDigit);
+        return hasUpper && hasLower && !onlyDigits;
     }
 }

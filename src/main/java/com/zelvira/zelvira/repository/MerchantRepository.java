@@ -12,5 +12,7 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
     Optional<Merchant> findByCode(String code);
     boolean existsBySlug(String slug);
     boolean existsByCode(String code);
+    boolean existsByOwnerUserId(Long ownerUserId);
+    boolean existsByPicPhone(String picPhone);
     Page<Merchant> findByStatus(Merchant.Status status, Pageable pageable);
 }
