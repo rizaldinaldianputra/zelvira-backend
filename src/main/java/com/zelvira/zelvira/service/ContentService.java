@@ -86,7 +86,10 @@ public class ContentService {
         } else {
             items = itemRepository.findAllByTypeOrderByCreatedAtDesc(type);
         }
-        return items.stream().map(this::mapToItemResponse).collect(Collectors.toList());
+        return items.stream()
+                .map(this::mapToItemResponse)
+                .filter(resp -> resp.getProductId() == null || resp.getProduct() != null)
+                .collect(Collectors.toList());
     }
 
     public List<ContentItemResponse> getAllItems(String platform) {
@@ -96,7 +99,10 @@ public class ContentService {
         } else {
             items = itemRepository.findAllByOrderByCreatedAtDesc();
         }
-        return items.stream().map(this::mapToItemResponse).collect(Collectors.toList());
+        return items.stream()
+                .map(this::mapToItemResponse)
+                .filter(resp -> resp.getProductId() == null || resp.getProduct() != null)
+                .collect(Collectors.toList());
     }
 
     @Transactional

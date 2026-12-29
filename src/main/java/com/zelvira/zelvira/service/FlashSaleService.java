@@ -21,6 +21,18 @@ public class FlashSaleService {
     private final ProductVariantRepository productVariantRepository;
     private final MerchantContextService merchantContextService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private MerchantRepository merchantRepository;
+
+    private boolean isMerchantActive(Long merchantId) {
+        if (merchantId == null || merchantRepository == null) {
+            return true;
+        }
+        return merchantRepository.findById(merchantId)
+                .map(m -> m.getStatus() == Merchant.Status.ACTIVE)
+                .orElse(false);
+    }
+
     public FlashSaleService(FlashSaleRepository flashSaleRepository, FlashSaleItemRepository flashSaleItemRepository,
             ProductRepository productRepository, ProductVariantRepository productVariantRepository,
             MerchantContextService merchantContextService) {
@@ -179,6 +191,8 @@ public class FlashSaleService {
                 .maxPurchasePerUser(flashSale.getMaxPurchasePerUser())
                 .createdAt(flashSale.getCreatedAt())
                 .items(flashSale.getItems() != null ? flashSale.getItems().stream()
+                        .filter(item -> merchantContextService.isAdmin()
+                                || (item.getProduct() != null && isMerchantActive(item.getProduct().getMerchantId())))
                         .map(item -> {
                             String imageUrl = null;
                             if (item.getProduct().getImages() != null && !item.getProduct().getImages().isEmpty()) {

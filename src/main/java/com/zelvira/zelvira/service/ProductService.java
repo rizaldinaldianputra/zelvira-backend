@@ -521,6 +521,7 @@ public class ProductService {
 
     public List<ProductResponse> getProductsByIds(List<Long> ids) {
         return productRepository.findByIdIn(ids).stream()
+                .filter(p -> merchantContextService.isAdmin() || isMerchantActive(p.getMerchantId()))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
