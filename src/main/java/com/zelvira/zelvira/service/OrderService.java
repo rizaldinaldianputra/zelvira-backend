@@ -308,6 +308,18 @@ public class OrderService {
             totalAmount += request.getShippingAmount();
         }
 
+        // Resolve order merchantId early so voucher ownership can be enforced
+        Long orderMerchantId = request.getMerchantId();
+        if (orderMerchantId == null && !orderItems.isEmpty() && orderItems.get(0).getProductId() != null) {
+            orderMerchantId = productRepository.findById(orderItems.get(0).getProductId())
+                    .map(com.zelvira.zelvira.entity.Product::getMerchantId)
+                    .orElse(MerchantContextService.OFFICIAL_MERCHANT_ID);
+        }
+        if (orderMerchantId == null) {
+            orderMerchantId = MerchantContextService.OFFICIAL_MERCHANT_ID;
+        }
+        final Long resolvedOrderMerchantId = orderMerchantId;
+
         // Handle voucher
         double voucherDiscount = 0;
         if (request.getVoucherCode() != null && !request.getVoucherCode().isEmpty()) {
@@ -315,6 +327,9 @@ public class OrderService {
                 com.zelvira.zelvira.entity.Voucher voucher = voucherService.getVoucherByCode(request.getVoucherCode());
                 if (!voucher.getIsActive()) {
                     throw new RuntimeException("Voucher is inactive");
+                }
+                if (voucher.getMerchantId() != null && !voucher.getMerchantId().equals(resolvedOrderMerchantId)) {
+                    throw new RuntimeException("Voucher tidak berlaku untuk toko ini.");
                 }
                 if (voucher.getValidUntil() != null && voucher.getValidUntil().isBefore(java.time.LocalDate.now())) {
                     throw new RuntimeException("Voucher expired");
