@@ -16,8 +16,8 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 6, message = "Password must be at least 6 characters")
-    @Schema(description = "Kata sandi akun (minimal 6 karakter)", example = "secret123")
+    @Size(min = 8, message = "Password minimal 8 karakter")
+    @Schema(description = "Kata sandi akun (minimal 8 karakter, huruf besar, huruf kecil, dan angka)", example = "Zelvira123")
     private String password;
 
     @NotBlank(message = "Full name is required")

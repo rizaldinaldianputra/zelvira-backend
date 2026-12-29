@@ -201,6 +201,15 @@ public class AuthService {
         if (findUserByPhoneNumber(request.getPhoneNumber()).isPresent()) {
             throw new IllegalArgumentException("Nomor WhatsApp sudah digunakan.");
         }
+        String pwd = request.getPassword();
+        if (pwd == null || pwd.length() < 8
+                || pwd.chars().noneMatch(Character::isUpperCase)
+                || pwd.chars().noneMatch(Character::isLowerCase)
+                || pwd.chars().noneMatch(Character::isDigit)
+                || pwd.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException(
+                    "Password minimal 8 karakter, wajib mengandung huruf besar, huruf kecil, angka, dan tanpa spasi.");
+        }
         turnstileService.verify(request.getCaptchaToken());
 
         // Fetch or create default USER role
