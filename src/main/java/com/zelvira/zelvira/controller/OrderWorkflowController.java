@@ -48,28 +48,29 @@ public class OrderWorkflowController {
         groups.add("CUSTOMER_SERVICE");
 
         List<Map<String, Object>> tasks = workflowService.getTasksByGroups(groups);
-        if (!merchantContextService.isAdmin()) {
-            List<Long> merchantIds = merchantContextService.getCurrentMerchantIds();
-            if (merchantIds.isEmpty()) {
-                return ResponseEntity.ok(new ArrayList<>());
-            }
-            tasks = tasks.stream().filter(task -> {
-                Object orderIdObj = task.get("orderId");
-                if (orderIdObj == null && task.get("variables") instanceof Map<?, ?> vars) {
-                    orderIdObj = vars.get("orderId");
-                }
-                if (orderIdObj == null) return false;
-                try {
-                    Long orderId = Long.valueOf(String.valueOf(orderIdObj));
-                    return orderRepository.findById(orderId)
-                            .map(Order::getMerchantId)
-                            .map(merchantIds::contains)
-                            .orElse(false);
-                } catch (Exception e) {
-                    return false;
-                }
-            }).toList();
+        // Admin hanya mengelola task Merchant #1 (Zelvira Official), merchant hanya melihat task tokonya sendiri
+        final List<Long> allowedMerchantIds = merchantContextService.isAdmin()
+                ? List.of(MerchantContextService.OFFICIAL_MERCHANT_ID)
+                : merchantContextService.getCurrentMerchantIds();
+        if (allowedMerchantIds.isEmpty()) {
+            return ResponseEntity.ok(new ArrayList<>());
         }
+        tasks = tasks.stream().filter(task -> {
+            Object orderIdObj = task.get("orderId");
+            if (orderIdObj == null && task.get("variables") instanceof Map<?, ?> vars) {
+                orderIdObj = vars.get("orderId");
+            }
+            if (orderIdObj == null) return false;
+            try {
+                Long orderId = Long.valueOf(String.valueOf(orderIdObj));
+                return orderRepository.findById(orderId)
+                        .map(Order::getMerchantId)
+                        .map(allowedMerchantIds::contains)
+                        .orElse(false);
+            } catch (Exception e) {
+                return false;
+            }
+        }).toList();
         return ResponseEntity.ok(tasks);
     }
 
