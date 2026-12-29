@@ -78,7 +78,6 @@
 			<groupId>net.bytebuddy</groupId>
 			<artifactId>byte-buddy</artifactId>
 			<version>1.17.8</version>
-			<scope>test</scope>
 		</dependency>
 
 		<!-- Database (PostgreSQL + Spring Data JPA) -->
