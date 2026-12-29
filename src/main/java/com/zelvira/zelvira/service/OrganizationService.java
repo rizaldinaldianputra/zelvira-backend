@@ -1,7 +1,9 @@
 package com.zelvira.zelvira.service;
 
 import com.zelvira.zelvira.dto.OrganizationRequest;
+import com.zelvira.zelvira.entity.Merchant;
 import com.zelvira.zelvira.entity.Organization;
+import com.zelvira.zelvira.repository.MerchantRepository;
 import com.zelvira.zelvira.repository.OrganizationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,9 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrganizationService {
 
     private final OrganizationRepository organizationRepository;
+    private final MerchantRepository merchantRepository;
 
-    public OrganizationService(OrganizationRepository organizationRepository) {
+    public OrganizationService(OrganizationRepository organizationRepository,
+            MerchantRepository merchantRepository) {
         this.organizationRepository = organizationRepository;
+        this.merchantRepository = merchantRepository;
     }
 
     public Organization getOrganization() {
@@ -50,6 +55,52 @@ public class OrganizationService {
         organization.setOriginLocationName(request.getOriginLocationName());
         organization.setLogoUrl(request.getLogoUrl());
 
-        return organizationRepository.save(organization);
+        Organization saved = organizationRepository.save(organization);
+        syncOfficialMerchant(saved);
+        return saved;
+    }
+
+    private void syncOfficialMerchant(Organization org) {
+        merchantRepository.findById(MerchantContextService.OFFICIAL_MERCHANT_ID).ifPresent(m -> {
+            if (org.getName() != null && !org.getName().isBlank()) {
+                m.setName(org.getName());
+            }
+            if (org.getAddress() != null) {
+                m.setAddressLine(org.getAddress());
+            }
+            if (org.getPhoneNumber() != null) {
+                m.setPicPhone(org.getPhoneNumber());
+            }
+            if (org.getLogoUrl() != null && !org.getLogoUrl().isBlank()) {
+                m.setLogoUrl(org.getLogoUrl());
+            }
+            if (org.getLatitude() != null) {
+                m.setLatitude(org.getLatitude());
+            }
+            if (org.getLongitude() != null) {
+                m.setLongitude(org.getLongitude());
+            }
+            m.setProvinceId(parseLongSafe(org.getOriginProvinceId()));
+            m.setCityId(parseLongSafe(org.getOriginCityId()));
+            m.setDistrictId(parseLongSafe(org.getOriginDistrictId()));
+            if (org.getOriginLocationName() != null && !org.getOriginLocationName().isBlank()) {
+                m.setCityName(org.getOriginLocationName());
+            }
+            if (m.getStatus() != Merchant.Status.APPROVED) {
+                m.setStatus(Merchant.Status.APPROVED);
+            }
+            merchantRepository.save(m);
+        });
+    }
+
+    private Long parseLongSafe(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }
