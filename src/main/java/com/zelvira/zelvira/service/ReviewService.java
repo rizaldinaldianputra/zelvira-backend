@@ -26,8 +26,27 @@ public class ReviewService {
 
     @Transactional
     public ReviewResponse createReview(Long userId, ReviewRequest request) {
+        if (request.getOrderItemId() == null) {
+            throw new IllegalArgumentException("Ulasan hanya dapat dikirim dari pesanan yang sudah selesai.");
+        }
+
+        OrderItem orderItem = orderItemRepository.findById(request.getOrderItemId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Order item not found with id: " + request.getOrderItemId()));
+
+        if (orderItem.getOrder() == null || orderItem.getOrder().getUserId() == null
+                || !orderItem.getOrder().getUserId().equals(userId)) {
+            throw new SecurityException("Akses ditolak: pesanan ini bukan milik Anda.");
+        }
+        if (!"COMPLETED".equalsIgnoreCase(orderItem.getOrder().getStatus())) {
+            throw new IllegalStateException("Ulasan hanya dapat diberikan setelah status pesanan COMPLETED.");
+        }
+        if (Boolean.TRUE.equals(orderItem.getIsRated())) {
+            throw new IllegalStateException("Produk pada pesanan ini sudah pernah diulas.");
+        }
+
         Review review = Review.builder()
-                .productId(request.getProductId())
+                .productId(request.getProductId() != null ? request.getProductId() : orderItem.getProductId())
                 .userId(userId)
                 .userName(request.getUserName())
                 .rating(request.getRating())
@@ -35,16 +54,8 @@ public class ReviewService {
                 .isActive(true)
                 .build();
 
-        review.setIsActive(true);
-
-        // Mark the order item as rated
-        if (request.getOrderItemId() != null) {
-            OrderItem orderItem = orderItemRepository.findById(request.getOrderItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Order item not found with id: " + request.getOrderItemId()));
-            orderItem.setIsRated(true);
-            orderItemRepository.save(orderItem);
-        }
+        orderItem.setIsRated(true);
+        orderItemRepository.save(orderItem);
 
         return mapToResponse(reviewRepository.save(review));
     }
