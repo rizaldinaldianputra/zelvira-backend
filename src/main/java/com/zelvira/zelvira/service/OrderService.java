@@ -433,9 +433,19 @@ public class OrderService {
             }
         }
 
+        Long resolvedMerchantId = request.getMerchantId();
+        if (resolvedMerchantId == null && !orderItems.isEmpty() && orderItems.get(0).getProductId() != null) {
+            resolvedMerchantId = productRepository.findById(orderItems.get(0).getProductId())
+                    .map(com.zelvira.zelvira.entity.Product::getMerchantId)
+                    .orElse(MerchantContextService.OFFICIAL_MERCHANT_ID);
+        }
+        if (resolvedMerchantId == null) {
+            resolvedMerchantId = MerchantContextService.OFFICIAL_MERCHANT_ID;
+        }
+
         Order order = Order.builder()
                 .userId(user.getId())
-                .merchantId(request.getProductId() == null ? request.getMerchantId() : null)
+                .merchantId(resolvedMerchantId)
                 .orderNumber("ORD-" + System.currentTimeMillis())
                 .totalAmount(totalAmount)
                 .shippingAmount(request.getShippingAmount())

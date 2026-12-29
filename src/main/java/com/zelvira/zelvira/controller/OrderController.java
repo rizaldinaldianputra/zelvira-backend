@@ -81,12 +81,21 @@ public class OrderController {
                 orderService.mapToResponseList(orders)));
     }
 
+    private boolean isMerchantOwner(Order order) {
+        if (order == null || order.getMerchantId() == null) {
+            return false;
+        }
+        return merchantContextService.getCurrentMerchantIds().contains(order.getMerchantId());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<OrderResponse>> getOrderById(
             @PathVariable Long id,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         Order order = orderService.getOrderById(id);
-        if (!isStaffOrAdmin(userDetails) && (order.getUserId() == null || !order.getUserId().equals(userDetails.getId()))) {
+        if (!isStaffOrAdmin(userDetails)
+                && !isMerchantOwner(order)
+                && (order.getUserId() == null || !order.getUserId().equals(userDetails.getId()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Akses ditolak untuk pesanan ini");
         }
         if ("PENDING".equalsIgnoreCase(order.getStatus())) {
@@ -105,7 +114,9 @@ public class OrderController {
             @PathVariable String orderNumber,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         Order order = orderService.getOrderByOrderNumber(orderNumber);
-        if (!isStaffOrAdmin(userDetails) && (order.getUserId() == null || !order.getUserId().equals(userDetails.getId()))) {
+        if (!isStaffOrAdmin(userDetails)
+                && !isMerchantOwner(order)
+                && (order.getUserId() == null || !order.getUserId().equals(userDetails.getId()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Akses ditolak untuk pesanan ini");
         }
         if ("PENDING".equalsIgnoreCase(order.getStatus())) {
@@ -141,9 +152,7 @@ public class OrderController {
         }
 
         Order order = orderService.getOrderById(id);
-        boolean isMerchantOwner = order.getMerchantId() != null
-                && merchantContextService.getCurrentMerchantIds().contains(order.getMerchantId());
-        if (!isStaffOrAdmin(userDetails) && !isMerchantOwner) {
+        if (!isStaffOrAdmin(userDetails) && !isMerchantOwner(order)) {
             if (order.getUserId() == null || !order.getUserId().equals(userDetails.getId())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Akses ditolak untuk pesanan ini");
             }
