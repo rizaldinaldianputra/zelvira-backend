@@ -14,6 +14,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Page<Product> findByMerchantId(Long merchantId, Pageable pageable);
 
+    Page<Product> findByMerchantIdOrMerchantIdIsNull(Long merchantId, Pageable pageable);
+
     Page<Product> findByMerchantIdAndCategoryId(Long merchantId, Long categoryId, Pageable pageable);
 
     Page<Product> findByMerchantIdAndCategoryIdAndNameContainingIgnoreCase(Long merchantId, Long categoryId, String name, Pageable pageable);

@@ -62,8 +62,9 @@ public class MerchantController {
         if (!isActive) {
             return ResponseEntity.ok(ApiResponse.success(Page.empty(PageRequest.of(page, size))));
         }
-        Page<ProductResponse> result = productRepository
-                .findByMerchantId(id, PageRequest.of(page, size))
+        Page<ProductResponse> result = (com.zelvira.zelvira.service.MerchantContextService.OFFICIAL_MERCHANT_ID.equals(id)
+                ? productRepository.findByMerchantIdOrMerchantIdIsNull(id, PageRequest.of(page, size))
+                : productRepository.findByMerchantId(id, PageRequest.of(page, size)))
                 .map(productService::mapToResponse);
         return ResponseEntity.ok(ApiResponse.success(result));
     }
