@@ -1199,7 +1199,9 @@ public class AiChatService {
                 "Mencari daftar toko/merchant/seller aktif (status APPROVED) di marketplace Zelvira berdasarkan nama toko, slug, deskripsi, atau kota/provinsi.",
                 Map.of(
                         "keyword", prop("string", "Kata kunci nama toko, slug, atau deskripsi merchant opsional"),
-                        "kota", prop("string", "Filter nama kota atau provinsi asal toko opsional (misal: Bandung, Jakarta, Pandeglang)")),
+                        "kota",
+                        prop("string",
+                                "Filter nama kota atau provinsi asal toko opsional (misal: Bandung, Jakarta, Pandeglang)")),
                 List.of()));
 
         tools.add(toolDef("detailMerchant",
@@ -1630,7 +1632,8 @@ public class AiChatService {
     }
 
     // =========================================================================
-    // MERCHANT / TOKO SELLER SKILLS (cariMerchant, detailMerchant, produkByMerchant)
+    // MERCHANT / TOKO SELLER SKILLS (cariMerchant, detailMerchant,
+    // produkByMerchant)
     // =========================================================================
 
     public List<Map<String, Object>> cariMerchant(String keyword, String kota) {
@@ -1642,7 +1645,7 @@ public class AiChatService {
                 .filter(p -> p.getMerchantId() != null)
                 .collect(Collectors.groupingBy(ProductResponse::getMerchantId, Collectors.counting()));
 
-        return merchantRepository.findByStatus(Merchant.Status.APPROVED, PageRequest.of(0, 100))
+        return merchantRepository.findByStatus(Merchant.Status.ACTIVE, PageRequest.of(0, 100))
                 .getContent()
                 .stream()
                 .filter(m -> {
@@ -1668,7 +1671,8 @@ public class AiChatService {
         if (found == null) {
             return Map.of(
                     "found", false,
-                    "message", "Toko/merchant '" + namaAtauSlugAtauId + "' tidak ditemukan atau belum aktif di Zelvira.");
+                    "message",
+                    "Toko/merchant '" + namaAtauSlugAtauId + "' tidak ditemukan atau belum aktif di Zelvira.");
         }
 
         List<ProductResponse> merchantProducts = getAllActiveProductResponses().stream()
@@ -1681,7 +1685,8 @@ public class AiChatService {
         detail.put("districtName", found.getDistrictName() != null ? found.getDistrictName() : "");
         detail.put("postalCode", found.getPostalCode() != null ? found.getPostalCode() : "");
         detail.put("holidayNote", found.getHolidayNote() != null ? found.getHolidayNote() : "");
-        detail.put("returnPolicy", found.getReturnPolicy() != null ? found.getReturnPolicy() : "Mengikuti kebijakan retur Zelvira (7 hari).");
+        detail.put("returnPolicy", found.getReturnPolicy() != null ? found.getReturnPolicy()
+                : "Mengikuti kebijakan retur Zelvira (7 hari).");
         detail.put("products", merchantProducts.stream()
                 .limit(8)
                 .map(this::toCompactProductSummary)
@@ -1694,7 +1699,8 @@ public class AiChatService {
         if (found == null) {
             return Map.of(
                     "found", false,
-                    "message", "Toko/merchant '" + namaAtauSlugAtauId + "' tidak ditemukan atau belum aktif di Zelvira.");
+                    "message",
+                    "Toko/merchant '" + namaAtauSlugAtauId + "' tidak ditemukan atau belum aktif di Zelvira.");
         }
         String kw = keyword != null ? keyword.trim().toLowerCase() : "";
         List<Map<String, Object>> products = getAllActiveProductResponses().stream()
@@ -1723,19 +1729,19 @@ public class AiChatService {
         try {
             Long id = Long.parseLong(clean);
             Optional<Merchant> byId = merchantRepository.findById(id)
-                    .filter(m -> m.getStatus() == Merchant.Status.APPROVED);
+                    .filter(m -> m.getStatus() == Merchant.Status.ACTIVE);
             if (byId.isPresent()) {
                 return byId.get();
             }
         } catch (NumberFormatException ignored) {
         }
         Optional<Merchant> bySlug = merchantRepository.findBySlug(clean.toLowerCase())
-                .filter(m -> m.getStatus() == Merchant.Status.APPROVED);
+                .filter(m -> m.getStatus() == Merchant.Status.ACTIVE);
         if (bySlug.isPresent()) {
             return bySlug.get();
         }
         String lower = clean.toLowerCase();
-        return merchantRepository.findByStatus(Merchant.Status.APPROVED, PageRequest.of(0, 100))
+        return merchantRepository.findByStatus(Merchant.Status.ACTIVE, PageRequest.of(0, 100))
                 .getContent()
                 .stream()
                 .filter(m -> containsIgnoreCase(m.getName(), lower) || containsIgnoreCase(m.getSlug(), lower))

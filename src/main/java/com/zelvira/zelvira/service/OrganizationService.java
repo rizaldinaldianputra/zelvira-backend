@@ -86,8 +86,8 @@ public class OrganizationService {
             if (org.getOriginLocationName() != null && !org.getOriginLocationName().isBlank()) {
                 m.setCityName(org.getOriginLocationName());
             }
-            if (m.getStatus() != Merchant.Status.APPROVED) {
-                m.setStatus(Merchant.Status.APPROVED);
+            if (m.getStatus() != Merchant.Status.ACTIVE) {
+                m.setStatus(Merchant.Status.ACTIVE);
             }
             merchantRepository.save(m);
         });
