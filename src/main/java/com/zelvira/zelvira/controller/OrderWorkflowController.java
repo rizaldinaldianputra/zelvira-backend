@@ -64,9 +64,13 @@ public class OrderWorkflowController {
             try {
                 Long orderId = Long.valueOf(String.valueOf(orderIdObj));
                 return orderRepository.findById(orderId)
-                        .map(Order::getMerchantId)
-                        .map(allowedMerchantIds::contains)
-                        .orElse(false);
+                        .filter(o -> o.getMerchantId() != null && allowedMerchantIds.contains(o.getMerchantId()))
+                        // Pesanan yang belum dibayar (PENDING) atau sudah dibatalkan tidak masuk task proses
+                        .filter(o -> {
+                            String st = o.getStatus() != null ? o.getStatus().toUpperCase() : "";
+                            return !"PENDING".equals(st) && !"WAITING_PAYMENT".equals(st) && !"CANCELLED".equals(st) && !"EXPIRED".equals(st);
+                        })
+                        .isPresent();
             } catch (Exception e) {
                 return false;
             }
