@@ -14,4 +14,6 @@ public interface SocialAccountRepository extends JpaRepository<SocialAccount, Lo
     List<SocialAccount> findAllByPlatform(String platform);
 
     List<SocialAccount> findAllByIsActiveTrue();
+
+    List<SocialAccount> findByMerchantId(Long merchantId);
 }

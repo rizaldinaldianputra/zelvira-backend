@@ -11,6 +11,8 @@ import java.util.List;
 public interface SocialPostRepository extends JpaRepository<SocialPost, Long> {
     List<SocialPost> findAllByOrderByCreatedAtDesc();
 
+    List<SocialPost> findByMerchantIdOrderByCreatedAtDesc(Long merchantId);
+
     List<SocialPost> findByStatusOrderByScheduledAtAsc(String status);
 
     List<SocialPost> findByStatusAndScheduledAtLessThanEqual(String status, LocalDateTime cutoff);

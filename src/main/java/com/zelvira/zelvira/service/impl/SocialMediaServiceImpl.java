@@ -12,7 +12,9 @@ import com.zelvira.zelvira.entity.SocialPost;
 import com.zelvira.zelvira.repository.SocialAccountRepository;
 import com.zelvira.zelvira.repository.SocialCommentRepository;
 import com.zelvira.zelvira.repository.SocialPostRepository;
+import com.zelvira.zelvira.service.MerchantContextService;
 import com.zelvira.zelvira.service.SocialMediaService;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.minio.GetObjectArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
@@ -43,6 +45,9 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class SocialMediaServiceImpl implements SocialMediaService {
+
+    @Autowired
+    private MerchantContextService merchantContextService;
 
     @Value("${app.social.tiktok.client-key:}")
     private String tiktokClientKey;
@@ -164,7 +169,10 @@ public class SocialMediaServiceImpl implements SocialMediaService {
 
     @Override
     public List<SocialAccountResponse> getConnectedAccounts() {
-        List<SocialAccount> accounts = accountRepository.findAll();
+        Long filterMerchantId = merchantContextService.resolveFilterMerchantId(null);
+        List<SocialAccount> accounts = filterMerchantId != null
+                ? accountRepository.findByMerchantId(filterMerchantId)
+                : accountRepository.findAll();
         Map<String, SocialAccount> map = accounts.stream()
                 .filter(a -> a.getPlatform() != null)
                 .collect(Collectors.toMap(
@@ -1337,14 +1345,24 @@ public class SocialMediaServiceImpl implements SocialMediaService {
 
     private void saveOrUpdateAccount(String platform, String accountId, String accountName, String avatarUrl,
             String accessToken, String refreshToken, long expiresInSeconds) {
-        SocialAccount account = accountRepository.findByPlatformAndAccountId(platform, accountId)
-                .orElseGet(() -> {
-                    List<SocialAccount> existing = accountRepository.findAllByPlatform(platform);
-                    return existing.isEmpty()
-                            ? SocialAccount.builder().platform(platform).accountId(accountId).build()
-                            : existing.get(0);
-                });
+        Long merchantId = merchantContextService.isAuthenticated()
+                ? merchantContextService.resolveWriteMerchantId(null)
+                : MerchantContextService.OFFICIAL_MERCHANT_ID;
 
+        SocialAccount account = accountRepository.findByMerchantId(merchantId).stream()
+                .filter(a -> platform.equalsIgnoreCase(a.getPlatform())
+                        && (accountId == null || accountId.equals(a.getAccountId())))
+                .findFirst()
+                .orElseGet(() -> accountRepository.findByMerchantId(merchantId).stream()
+                        .filter(a -> platform.equalsIgnoreCase(a.getPlatform()))
+                        .findFirst()
+                        .orElseGet(() -> SocialAccount.builder()
+                                .merchantId(merchantId)
+                                .platform(platform)
+                                .accountId(accountId)
+                                .build()));
+
+        account.setMerchantId(merchantId);
         account.setAccountId(accountId);
         account.setAccountName(accountName);
         if (avatarUrl != null)
@@ -1376,6 +1394,7 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     @Transactional
     public void disconnectAccount(Long id) {
         accountRepository.findById(id).ifPresent(account -> {
+            merchantContextService.assertOwnership(account.getMerchantId());
             account.setIsActive(false);
             account.setAccessToken(null);
             accountRepository.save(account);
@@ -1389,7 +1408,10 @@ public class SocialMediaServiceImpl implements SocialMediaService {
 
     @Override
     public List<SocialPostResponse> getAllPosts(String status, String platform) {
-        List<SocialPost> posts = postRepository.findAllByOrderByCreatedAtDesc();
+        Long filterMerchantId = merchantContextService.resolveFilterMerchantId(null);
+        List<SocialPost> posts = filterMerchantId != null
+                ? postRepository.findByMerchantIdOrderByCreatedAtDesc(filterMerchantId)
+                : postRepository.findAllByOrderByCreatedAtDesc();
 
         return posts.stream()
                 .filter(p -> status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)
@@ -1404,6 +1426,7 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     public SocialPostResponse getPostById(Long id) {
         SocialPost post = postRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Post not found with ID: " + id));
+        merchantContextService.assertOwnership(post.getMerchantId());
         return toPostResponse(post);
     }
 
@@ -1424,6 +1447,7 @@ public class SocialMediaServiceImpl implements SocialMediaService {
         }
 
         SocialPost post = SocialPost.builder()
+                .merchantId(merchantContextService.resolveWriteMerchantId(null))
                 .productId(request.getProductId())
                 .title(request.getTitle())
                 .caption(request.getCaption())
@@ -1453,6 +1477,7 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     public SocialPostResponse updatePost(Long id, SocialPostRequest request) {
         SocialPost post = postRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Post not found with ID: " + id));
+        merchantContextService.assertOwnership(post.getMerchantId());
 
         if (request.getTitle() != null)
             post.setTitle(request.getTitle());
@@ -1486,6 +1511,9 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     @Override
     @Transactional
     public void deletePost(Long id) {
+        SocialPost post = postRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Post not found with ID: " + id));
+        merchantContextService.assertOwnership(post.getMerchantId());
         postRepository.deleteById(id);
     }
 
@@ -1494,6 +1522,7 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     public SocialPostResponse publishPostNow(Long id) {
         SocialPost post = postRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Post not found with ID: " + id));
+        merchantContextService.assertOwnership(post.getMerchantId());
         return executePublish(post);
     }
 
@@ -3765,18 +3794,42 @@ public class SocialMediaServiceImpl implements SocialMediaService {
         LocalDateTime queryStart = start != null ? start : LocalDateTime.now().minusMonths(1);
         LocalDateTime queryEnd = end != null ? end : LocalDateTime.now().plusMonths(2);
 
+        Long filterMerchantId = merchantContextService.resolveFilterMerchantId(null);
         List<SocialPost> posts = postRepository.findPostsBetweenDates(queryStart, queryEnd);
+        if (filterMerchantId != null) {
+            posts = posts.stream()
+                    .filter(p -> filterMerchantId.equals(p.getMerchantId()))
+                    .collect(Collectors.toList());
+        }
         return posts.stream().map(this::toPostResponse).collect(Collectors.toList());
     }
 
     @Override
     public Map<String, Object> getSocialStats() {
-        long total = postRepository.count();
-        long published = postRepository.countByStatus("PUBLISHED");
-        long scheduled = postRepository.countByStatus("SCHEDULED");
-        long draft = postRepository.countByStatus("DRAFT");
-        long failed = postRepository.countByStatus("FAILED");
-        long pendingComments = commentRepository.countByIsRepliedFalse();
+        Long filterMerchantId = merchantContextService.resolveFilterMerchantId(null);
+        long total;
+        long published;
+        long scheduled;
+        long draft;
+        long failed;
+        long pendingComments;
+
+        if (filterMerchantId != null) {
+            List<SocialPost> posts = postRepository.findByMerchantIdOrderByCreatedAtDesc(filterMerchantId);
+            total = posts.size();
+            published = posts.stream().filter(p -> "PUBLISHED".equalsIgnoreCase(p.getStatus())).count();
+            scheduled = posts.stream().filter(p -> "SCHEDULED".equalsIgnoreCase(p.getStatus())).count();
+            draft = posts.stream().filter(p -> "DRAFT".equalsIgnoreCase(p.getStatus())).count();
+            failed = posts.stream().filter(p -> "FAILED".equalsIgnoreCase(p.getStatus())).count();
+            pendingComments = 0L;
+        } else {
+            total = postRepository.count();
+            published = postRepository.countByStatus("PUBLISHED");
+            scheduled = postRepository.countByStatus("SCHEDULED");
+            draft = postRepository.countByStatus("DRAFT");
+            failed = postRepository.countByStatus("FAILED");
+            pendingComments = commentRepository.countByIsRepliedFalse();
+        }
 
         return Map.of(
                 "totalPosts", total,
