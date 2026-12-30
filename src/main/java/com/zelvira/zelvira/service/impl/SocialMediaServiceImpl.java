@@ -280,7 +280,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     }
 
     private Long parseMerchantIdFromState(String state) {
-        if (state == null || state.isBlank()) return null;
+        if (state == null || state.isBlank())
+            return null;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("_m(\\d+)$").matcher(state.trim());
         if (m.find()) {
             try {
@@ -375,7 +376,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     @Override
     @Transactional
     public void processAuthCallback(String platform, String code, String state) {
-        log.info("Processing Social Auth Callback for {}: code={}, state={}", platform, code != null ? "[PRESENT]" : "NULL", state);
+        log.info("Processing Social Auth Callback for {}: code={}, state={}", platform,
+                code != null ? "[PRESENT]" : "NULL", state);
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("Parameter authorization 'code' tidak ditemukan");
         }
@@ -766,7 +768,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
 
             if (!data.has("access_token") || data.path("access_token").asText().isBlank()) {
                 String errorMsg = extractTikTokOAuthError(root, "Gagal menukar token TikTok");
-                log.error("TikTok OAuth token exchange failed: status={}, body={}", response.statusCode(), response.body());
+                log.error("TikTok OAuth token exchange failed: status={}, body={}", response.statusCode(),
+                        response.body());
                 throw new RuntimeException("TikTok OAuth error: " + errorMsg);
             }
 
@@ -778,7 +781,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
             String accountName = "@zelvira";
             String avatarUrl = null;
 
-            // Fetch user profile info from TikTok API if available (user.info.basic supports open_id,union_id,avatar_url,display_name)
+            // Fetch user profile info from TikTok API if available (user.info.basic
+            // supports open_id,union_id,avatar_url,display_name)
             try {
                 String infoUrl = "https://open.tiktokapis.com/v2/user/info/?fields=open_id,union_id,avatar_url,display_name";
                 HttpRequest infoReq = HttpRequest.newBuilder()
@@ -1277,10 +1281,12 @@ public class SocialMediaServiceImpl implements SocialMediaService {
             try {
                 String pagesUrl = "https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,picture&access_token="
                         + URLEncoder.encode(userToken, StandardCharsets.UTF_8);
-                HttpRequest pagesReq = HttpRequest.newBuilder().uri(URI.create(pagesUrl)).timeout(Duration.ofSeconds(15))
+                HttpRequest pagesReq = HttpRequest.newBuilder().uri(URI.create(pagesUrl))
+                        .timeout(Duration.ofSeconds(15))
                         .GET().build();
                 HttpResponse<String> pagesResp = httpClient.send(pagesReq, HttpResponse.BodyHandlers.ofString());
-                log.info("Facebook accounts API response: status={}, body={}", pagesResp.statusCode(), pagesResp.body());
+                log.info("Facebook accounts API response: status={}, body={}", pagesResp.statusCode(),
+                        pagesResp.body());
 
                 if (pagesResp.statusCode() == 200) {
                     JsonNode pagesJson = objectMapper.readTree(pagesResp.body());
@@ -1302,7 +1308,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                         if (selectedPage.has("picture") && selectedPage.path("picture").has("data")) {
                             avatarUrl = selectedPage.path("picture").path("data").path("url").asText(null);
                         }
-                        log.info("Discovered Facebook Page: {} ({}) with page access token", targetPageName, targetPageId);
+                        log.info("Discovered Facebook Page: {} ({}) with page access token", targetPageName,
+                                targetPageId);
                     }
                 }
             } catch (Exception ex) {
@@ -1334,7 +1341,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                     targetPageName = "Zelvira Store Official";
                     targetPageToken = userToken;
                 }
-                log.warn("Warning: No Facebook Page was found in /me/accounts. Token saved as user token, posting may require a Facebook Page.");
+                log.warn(
+                        "Warning: No Facebook Page was found in /me/accounts. Token saved as user token, posting may require a Facebook Page.");
             }
 
             saveOrUpdateAccount("FACEBOOK", targetPageId, targetPageName, avatarUrl, targetPageToken, null, expiresIn);
@@ -1376,12 +1384,13 @@ public class SocialMediaServiceImpl implements SocialMediaService {
 
     private void saveOrUpdateAccount(String platform, String accountId, String accountName, String avatarUrl,
             String accessToken, String refreshToken, long expiresInSeconds) {
-        Long merchantId = callbackMerchantId.get();
-        if (merchantId == null) {
-            merchantId = merchantContextService.isAuthenticated()
+        Long resolvedMerchantId = callbackMerchantId.get();
+        if (resolvedMerchantId == null) {
+            resolvedMerchantId = merchantContextService.isAuthenticated()
                     ? merchantContextService.resolveWriteMerchantId(null)
                     : MerchantContextService.OFFICIAL_MERCHANT_ID;
         }
+        final Long merchantId = resolvedMerchantId;
 
         SocialAccount account = accountRepository.findByMerchantId(merchantId).stream()
                 .filter(a -> platform.equalsIgnoreCase(a.getPlatform())
@@ -1725,7 +1734,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
         if (targets.contains("FACEBOOK") || targets.contains("ALL")) {
             try {
                 Optional<SocialAccount> fbOpt = accountRepository.findFirstByPlatformAndIsActiveTrue("FACEBOOK");
-                if (fbOpt.isPresent() && fbOpt.get().getAccessToken() != null && !fbOpt.get().getAccessToken().isBlank()) {
+                if (fbOpt.isPresent() && fbOpt.get().getAccessToken() != null
+                        && !fbOpt.get().getAccessToken().isBlank()) {
                     String postId = publishToFacebook(fbOpt.get(), post);
                     post.setFacebookPostId(postId);
                     anySuccess = true;
@@ -1742,7 +1752,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
         if (targets.contains("THREADS") || targets.contains("ALL")) {
             try {
                 Optional<SocialAccount> thOpt = accountRepository.findFirstByPlatformAndIsActiveTrue("THREADS");
-                if (thOpt.isPresent() && thOpt.get().getAccessToken() != null && !thOpt.get().getAccessToken().isBlank()) {
+                if (thOpt.isPresent() && thOpt.get().getAccessToken() != null
+                        && !thOpt.get().getAccessToken().isBlank()) {
                     String mediaId = publishToThreads(thOpt.get(), post);
                     post.setThreadsMediaId(mediaId);
                     anySuccess = true;
@@ -2482,7 +2493,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                 humanMessage = "Konten berhasil dipublikasikan ke akun TikTok (di Sandbox dengan privasi SELF_ONLY hanya tampil di akun creator).";
                 break;
             case "FAILED":
-                humanMessage = "Publikasi gagal" + (failReason != null && !failReason.isBlank() ? ": " + failReason : ".");
+                humanMessage = "Publikasi gagal"
+                        + (failReason != null && !failReason.isBlank() ? ": " + failReason : ".");
                 break;
             default:
                 humanMessage = "Status TikTok: " + status;
@@ -2788,15 +2800,18 @@ public class SocialMediaServiceImpl implements SocialMediaService {
         JsonNode resNode = sendTikTokInitRequest(endpoint, accessToken, body, postMode, isVideo);
         String errCode = resNode.path("error").path("code").asText("ok");
 
-        // In Sandbox / unaudited apps, TikTok creator_info still returns PUBLIC_TO_EVERYONE even though init rejects it.
-        // Auto-retry once with SELF_ONLY before failing so multi-platform defaults don't block TikTok Sandbox tests.
+        // In Sandbox / unaudited apps, TikTok creator_info still returns
+        // PUBLIC_TO_EVERYONE even though init rejects it.
+        // Auto-retry once with SELF_ONLY before failing so multi-platform defaults
+        // don't block TikTok Sandbox tests.
         if ("unaudited_client_can_only_post_to_private_accounts".equalsIgnoreCase(errCode)
                 && body.get("post_info") instanceof Map<?, ?>) {
             @SuppressWarnings("unchecked")
             Map<String, Object> postInfoMap = (Map<String, Object>) body.get("post_info");
             String currentPriv = String.valueOf(postInfoMap.getOrDefault("privacy_level", ""));
             if (!"SELF_ONLY".equalsIgnoreCase(currentPriv)) {
-                log.info("TikTok rejected privacy '{}' for unaudited/sandbox client, retrying automatically with SELF_ONLY",
+                log.info(
+                        "TikTok rejected privacy '{}' for unaudited/sandbox client, retrying automatically with SELF_ONLY",
                         currentPriv);
                 postInfoMap.put("privacy_level", "SELF_ONLY");
                 resNode = sendTikTokInitRequest(endpoint, accessToken, body, postMode, isVideo);
@@ -2832,7 +2847,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                     detectVideoMimeType(primaryMediaUrl));
         }
 
-        // Quick status check so immediate async rejections (format/pull failure) surface immediately
+        // Quick status check so immediate async rejections (format/pull failure)
+        // surface immediately
         try {
             Thread.sleep(800);
             Map<String, Object> statusCheck = fetchTikTokStatusInternal(accessToken, publishId);
