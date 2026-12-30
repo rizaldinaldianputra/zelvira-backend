@@ -59,25 +59,27 @@ public class SocialMediaController {
         log.info("Social OAuth callback received for {}: code={}, error={}", platform,
                 code != null ? "[PRESENT]" : "NULL", error);
 
-        String adminUrl = "https://admin.zelvira.co.id/admin/settings?tab=social";
-        if (socialMediaService instanceof SocialMediaServiceImpl) {
-            adminUrl = ((SocialMediaServiceImpl) socialMediaService).getAdminSocialConnectUrl();
+        String targetUrl = "https://admin.zelvira.co.id/admin/settings?tab=social";
+        if (state != null && state.contains("_seller_")) {
+            targetUrl = "https://seller.zelvira.co.id/admin/social/connect";
+        } else if (socialMediaService instanceof SocialMediaServiceImpl) {
+            targetUrl = ((SocialMediaServiceImpl) socialMediaService).getAdminSocialConnectUrl();
         }
-        String querySep = adminUrl.contains("?") ? "&" : "?";
+        String querySep = targetUrl.contains("?") ? "&" : "?";
 
         if (error != null) {
             String desc = error_description != null ? error_description : error;
-            response.sendRedirect(adminUrl + querySep + "status=error&platform=" + platform + "&message="
+            response.sendRedirect(targetUrl + querySep + "status=error&platform=" + platform + "&message="
                     + URLEncoder.encode(desc, StandardCharsets.UTF_8));
             return;
         }
 
         try {
             socialMediaService.processAuthCallback(platform, code, state);
-            response.sendRedirect(adminUrl + querySep + "status=success&platform=" + platform);
+            response.sendRedirect(targetUrl + querySep + "status=success&platform=" + platform);
         } catch (Exception e) {
             log.error("Error processing social callback for {}", platform, e);
-            response.sendRedirect(adminUrl + querySep + "status=error&platform=" + platform + "&message="
+            response.sendRedirect(targetUrl + querySep + "status=error&platform=" + platform + "&message="
                     + URLEncoder.encode(e.getMessage(), StandardCharsets.UTF_8));
         }
     }

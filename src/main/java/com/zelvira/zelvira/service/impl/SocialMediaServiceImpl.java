@@ -269,25 +269,48 @@ public class SocialMediaServiceImpl implements SocialMediaService {
         return result;
     }
 
+    private final ThreadLocal<Long> callbackMerchantId = new ThreadLocal<>();
+
+    private String buildOAuthState() {
+        String origin = merchantContextService.isAdmin() ? "admin" : "seller";
+        Long mId = merchantContextService.isAuthenticated()
+                ? merchantContextService.resolveWriteMerchantId(null)
+                : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        return "zelvira_oauth_" + origin + "_m" + mId;
+    }
+
+    private Long parseMerchantIdFromState(String state) {
+        if (state == null || state.isBlank()) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("_m(\\d+)$").matcher(state.trim());
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
     @Override
     public String getAuthUrl(String platform) {
         String p = platform.toUpperCase().trim();
+        String oauthState = buildOAuthState();
         if ("TIKTOK".equals(p)) {
             String encodedRedirect = URLEncoder.encode(tiktokRedirectUri.trim(), StandardCharsets.UTF_8);
             String scope = "user.info.basic,video.publish,video.upload";
             return String.format(
-                    "https://www.tiktok.com/v2/auth/authorize/?client_key=%s&scope=%s&response_type=code&redirect_uri=%s&state=zelvira_tiktok_oauth",
-                    getTiktokClientKey(), scope, encodedRedirect);
+                    "https://www.tiktok.com/v2/auth/authorize/?client_key=%s&scope=%s&response_type=code&redirect_uri=%s&state=%s&disable_auto_auth=1",
+                    getTiktokClientKey(), scope, encodedRedirect, oauthState);
         } else if ("INSTAGRAM".equals(p)) {
             String encodedRedirect = URLEncoder.encode(instagramRedirectUri.trim(), StandardCharsets.UTF_8);
             if (instagramConfigId != null && !instagramConfigId.isBlank()) {
                 return String.format(
-                        "https://www.facebook.com/v21.0/dialog/oauth?client_id=%s&config_id=%s&redirect_uri=%s&response_type=code",
-                        instagramAppId.trim(), instagramConfigId.trim(), encodedRedirect);
+                        "https://www.facebook.com/v21.0/dialog/oauth?client_id=%s&config_id=%s&redirect_uri=%s&response_type=code&state=%s",
+                        instagramAppId.trim(), instagramConfigId.trim(), encodedRedirect, oauthState);
             } else {
                 return String.format(
-                        "https://www.facebook.com/v21.0/dialog/oauth?client_id=%s&redirect_uri=%s&response_type=code&scope=instagram_business_basic,instagram_business_content_publish,pages_show_list,pages_read_engagement,public_profile",
-                        instagramAppId.trim(), encodedRedirect);
+                        "https://www.facebook.com/v21.0/dialog/oauth?client_id=%s&redirect_uri=%s&response_type=code&state=%s&scope=instagram_business_basic,instagram_business_content_publish,pages_show_list,pages_read_engagement,public_profile",
+                        instagramAppId.trim(), encodedRedirect, oauthState);
             }
         } else if ("LINKEDIN".equals(p) || "LINKEDIN_ORG".equals(p) || "LINKEDIN_BUSINESS".equals(p)) {
             String cleanRedirect = (linkedinRedirectUri != null && !linkedinRedirectUri.isBlank())
@@ -303,8 +326,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                     : "openid profile email w_member_social";
             String scope = URLEncoder.encode(rawScopes, StandardCharsets.UTF_8);
             return String.format(
-                    "https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=%s&redirect_uri=%s&scope=%s&state=zelvira_linkedin_oauth",
-                    id, encodedRedirect, scope);
+                    "https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=%s&redirect_uri=%s&scope=%s&state=%s",
+                    id, encodedRedirect, scope, oauthState);
         } else if ("X".equals(p) || "TWITTER".equals(p)) {
             String cleanRedirect = (xRedirectUri != null && !xRedirectUri.isBlank()) ? xRedirectUri.trim()
                     : "https://api.zelvira.co.id/api/v1/social/callback/x";
@@ -343,8 +366,8 @@ public class SocialMediaServiceImpl implements SocialMediaService {
                     "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/userinfo.profile openid",
                     StandardCharsets.UTF_8);
             return String.format(
-                    "https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=%s&access_type=offline&prompt=select_account%%20consent&include_granted_scopes=true",
-                    id, encodedRedirect, scopes);
+                    "https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=%s&state=%s&access_type=offline&prompt=select_account%%20consent&include_granted_scopes=true",
+                    id, encodedRedirect, scopes, oauthState);
         }
         throw new IllegalArgumentException("Unsupported social media platform: " + platform);
     }
@@ -352,30 +375,38 @@ public class SocialMediaServiceImpl implements SocialMediaService {
     @Override
     @Transactional
     public void processAuthCallback(String platform, String code, String state) {
-        log.info("Processing Social Auth Callback for {}: code={}", platform, code != null ? "[PRESENT]" : "NULL");
+        log.info("Processing Social Auth Callback for {}: code={}, state={}", platform, code != null ? "[PRESENT]" : "NULL", state);
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("Parameter authorization 'code' tidak ditemukan");
         }
 
-        String p = platform.toUpperCase().trim();
-        if ("TIKTOK".equals(p)) {
-            processTikTokCallback(code.trim());
-        } else if ("INSTAGRAM".equals(p)) {
-            processInstagramCallback(code.trim());
-        } else if ("LINKEDIN".equals(p)) {
-            processLinkedInCallback(code.trim());
-        } else if ("X".equals(p) || "TWITTER".equals(p)) {
-            processXCallback(code.trim());
-        } else if ("YOUTUBE".equals(p)) {
-            processYouTubeCallback(code.trim());
-        } else if ("THREADS".equals(p)) {
-            processThreadsCallback(code.trim());
-        } else if ("FACEBOOK".equals(p)) {
-            processFacebookCallback(code.trim());
-        } else {
-            // General OAuth Mock/Callback save
-            saveOrUpdateAccount(p, p.toLowerCase() + "_user", "@zelvira_" + p.toLowerCase(), null,
-                    "tok_" + System.currentTimeMillis(), null, 5184000L);
+        Long stateMerchantId = parseMerchantIdFromState(state);
+        if (stateMerchantId != null) {
+            callbackMerchantId.set(stateMerchantId);
+        }
+        try {
+            String p = platform.toUpperCase().trim();
+            if ("TIKTOK".equals(p)) {
+                processTikTokCallback(code.trim());
+            } else if ("INSTAGRAM".equals(p)) {
+                processInstagramCallback(code.trim());
+            } else if ("LINKEDIN".equals(p)) {
+                processLinkedInCallback(code.trim());
+            } else if ("X".equals(p) || "TWITTER".equals(p)) {
+                processXCallback(code.trim());
+            } else if ("YOUTUBE".equals(p)) {
+                processYouTubeCallback(code.trim());
+            } else if ("THREADS".equals(p)) {
+                processThreadsCallback(code.trim());
+            } else if ("FACEBOOK".equals(p)) {
+                processFacebookCallback(code.trim());
+            } else {
+                // General OAuth Mock/Callback save
+                saveOrUpdateAccount(p, p.toLowerCase() + "_user", "@zelvira_" + p.toLowerCase(), null,
+                        "tok_" + System.currentTimeMillis(), null, 5184000L);
+            }
+        } finally {
+            callbackMerchantId.remove();
         }
     }
 
@@ -1345,9 +1376,12 @@ public class SocialMediaServiceImpl implements SocialMediaService {
 
     private void saveOrUpdateAccount(String platform, String accountId, String accountName, String avatarUrl,
             String accessToken, String refreshToken, long expiresInSeconds) {
-        Long merchantId = merchantContextService.isAuthenticated()
-                ? merchantContextService.resolveWriteMerchantId(null)
-                : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        Long merchantId = callbackMerchantId.get();
+        if (merchantId == null) {
+            merchantId = merchantContextService.isAuthenticated()
+                    ? merchantContextService.resolveWriteMerchantId(null)
+                    : MerchantContextService.OFFICIAL_MERCHANT_ID;
+        }
 
         SocialAccount account = accountRepository.findByMerchantId(merchantId).stream()
                 .filter(a -> platform.equalsIgnoreCase(a.getPlatform())
